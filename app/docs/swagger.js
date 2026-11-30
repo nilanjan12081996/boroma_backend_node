@@ -95,6 +95,10 @@ const swaggerDocument = {
     {
       "name": "Booking Assign Transport",
       "description": "Assigning available transports/vehicles to bookings by authorized Admins"
+    },
+    {
+      "name": "Driver Assign",
+      "description": "Driver assignment to bookings and assigned transports (Create, Read, Update, Delete, Toggle Status)"
     }
   ],
   "components": {
@@ -1653,6 +1657,121 @@ const swaggerDocument = {
                 }
               }
             }
+          }
+        }
+      },
+      "DriverAssign": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "booking_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "assign_transport_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "status": {
+            "type": "integer",
+            "example": 1,
+            "description": "1 for Active/Assigned, 0 for Inactive"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-30T08:00:00.000Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-30T08:00:00.000Z"
+          },
+          "booking": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": 1
+              },
+              "booking_id": {
+                "type": "string",
+                "example": "BKG-1730000000"
+              },
+              "pickup_place": {
+                "type": "string",
+                "example": "Airport Terminal 2"
+              },
+              "seat_require": {
+                "type": "integer",
+                "example": 4
+              }
+            }
+          },
+          "assignedTransport": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": 1
+              },
+              "booking_id": {
+                "type": "integer",
+                "example": 1
+              },
+              "transport_id": {
+                "type": "integer",
+                "example": 5
+              },
+              "transport_type": {
+                "type": "string",
+                "example": "SEDAN"
+              },
+              "vehicle": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": 5
+                  },
+                  "vehicle_no": {
+                    "type": "string",
+                    "example": "KA-01-AB-1234"
+                  },
+                  "no_of_seat": {
+                    "type": "integer",
+                    "example": 5
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CreateDriverAssignPayload": {
+        "type": "object",
+        "required": [
+          "booking_id",
+          "assign_transport_id"
+        ],
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "example": 1,
+            "description": "ID of the booking"
+          },
+          "assign_transport_id": {
+            "type": "integer",
+            "example": 1,
+            "description": "ID of the assigned transport"
+          },
+          "status": {
+            "type": "integer",
+            "example": 1,
+            "description": "Status (1 = Active, 0 = Inactive)"
           }
         }
       }
@@ -15393,6 +15512,628 @@ const swaggerDocument = {
           },
           "404": {
             "description": "No transport assigned yet for this booking"
+          }
+        }
+      }
+    },
+    "/api/driver-assign/getAll": {
+      "get": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Get all driver assignments",
+        "description": "Fetch all driver assignments with optional filtering by booking_id, assign_transport_id, and status.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter by booking ID",
+            "example": 1
+          },
+          {
+            "name": "assign_transport_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter by assigned transport ID",
+            "example": 1
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter by status (1 = Active, 0 = Inactive)",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver assignments fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Driver assignments fetched successfully"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "example": 5
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DriverAssign"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/driver-assign/by-booking/{booking_id}": {
+      "get": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Get driver assignments for specific booking",
+        "description": "Fetch all driver assignments linked to a specific booking ID.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Booking ID",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver assignments fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Driver assignments for booking fetched successfully"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "example": 1
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DriverAssign"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/driver-assign/get/{id}": {
+      "get": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Get driver assignment by ID",
+        "description": "Fetch complete details for a single driver assignment by assignment ID.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Assignment ID",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver assignment fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Driver assignment fetched successfully"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DriverAssign"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assignment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/driver-assign/update/{id}": {
+      "put": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Update driver assignment",
+        "description": "Updates booking_id, assign_transport_id, or status of an existing assignment.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Assignment ID to update",
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "booking_id": {
+                    "type": "integer",
+                    "example": 1
+                  },
+                  "assign_transport_id": {
+                    "type": "integer",
+                    "example": 2
+                  },
+                  "status": {
+                    "type": "integer",
+                    "example": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Driver assignment updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Driver assignment updated successfully"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DriverAssign"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assignment, Booking, or Assigned Transport not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/driver-assign/{id}/toggle-status": {
+      "patch": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Toggle driver assignment status",
+        "description": "Switches assignment status between Active (1) and Inactive (0).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Assignment ID",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver assignment status updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Driver assignment status updated successfully"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "example": 1
+                        },
+                        "status": {
+                          "type": "integer",
+                          "example": 0
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assignment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/driver-assign/delete/{id}": {
+      "delete": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Delete driver assignment",
+        "description": "Deletes a driver assignment record permanently.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Assignment ID to delete",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver assignment deleted successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardSuccessResponse"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Driver assignment deleted successfully"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assignment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Driver assignment not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/driver-assign/create": {
+      "post": {
+        "tags": [
+          "Driver Assign"
+        ],
+        "summary": "Create driver assignment",
+        "description": "Assigns driver details for a booking and assigned transport.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDriverAssignPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Driver assigned successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Driver assigned successfully"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DriverAssign"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing required fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Token is required or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Booking or Assigned Transport not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            }
           }
         }
       }

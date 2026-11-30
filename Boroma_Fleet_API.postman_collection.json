@@ -34,6 +34,21 @@
       "key": "driver_id",
       "value": "1",
       "type": "string"
+    },
+    {
+      "key": "booking_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "assign_transport_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "assignment_id",
+      "value": "1",
+      "type": "string"
     }
   ],
   "auth": {
@@ -77,6 +92,33 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"role\": \"SUPERADMIN\",\n  \"email\": \"admin@boroma.com\",\n  \"id\": 1\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.token) {",
+                  "    pm.collectionVariables.set('token', jsonData.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Generate Superadmin JWT test token via GET (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/admin/generate-token"
             },
             "auth": {
               "type": "noauth"
@@ -178,6 +220,116 @@
             "header": [],
             "url": {
               "raw": ":{baseUrl}/category/:id/toggle-status"
+            }
+          }
+        },
+        {
+          "name": "Get Transport Types for dropdown (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/transport-types"
+            }
+          }
+        },
+        {
+          "name": "Get Car Types for dropdown (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/car-types"
+            }
+          }
+        },
+        {
+          "name": "Get Bus Types for dropdown (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/bus-types"
+            }
+          }
+        },
+        {
+          "name": "Get Fuel Types for dropdown (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/fuel-types"
+            }
+          }
+        },
+        {
+          "name": "Get Bus Models for dropdown (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/bus-model"
+            }
+          }
+        },
+        {
+          "name": "Get Car Models for dropdown (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/car-model"
+            }
+          }
+        },
+        {
+          "name": "Get all allowed category short names (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/allowed-short-names"
+            }
+          }
+        },
+        {
+          "name": "Get categories grouped by short_name (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/by-short-name"
+            }
+          }
+        },
+        {
+          "name": "Get categories grouped by short_name (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/get-by-short-name"
+            }
+          }
+        },
+        {
+          "name": "Get categories for a specific short_name via URL path (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/by-short-name/:short_name"
+            }
+          }
+        },
+        {
+          "name": "Get categories for a specific short_name via URL path (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category/get-by-short-name/:short_name"
             }
           }
         }
@@ -282,6 +434,36 @@
             "header": [],
             "url": {
               "raw": ":{baseUrl}/vehicle-info/details/:id"
+            }
+          }
+        },
+        {
+          "name": "Get complete vehicle master details (vehicles + categories + images) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-info/vehicle-details"
+            }
+          }
+        },
+        {
+          "name": "Get complete vehicle master details by vehicle ID (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-info/vehicle-details/:vehicle_id"
+            }
+          }
+        },
+        {
+          "name": "Get complete vehicle master details (vehicles + categories + images) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-info/getAll"
             }
           }
         }
@@ -603,6 +785,26 @@
               "raw": ":{baseUrl}/category-vehicle-map/vehicle-details/:vehicle_id"
             }
           }
+        },
+        {
+          "name": "Master vehicle listing with categories and images (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category-vehicle-map/details"
+            }
+          }
+        },
+        {
+          "name": "Master single vehicle details with categories and images (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/category-vehicle-map/details/:vehicle_id"
+            }
+          }
         }
       ]
     },
@@ -686,6 +888,16 @@
             "header": [],
             "url": {
               "raw": ":{baseUrl}/company-car-map/:id/status"
+            }
+          }
+        },
+        {
+          "name": "Get all available / unmapped vehicles (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/company-car-map/unmapped-vehicles"
             }
           }
         }
@@ -1213,18 +1425,89 @@
           "name": "Update driver details (PUT)",
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": ":{baseUrl}/driver/update/:id"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{}"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_name",
+                  "value": "Rajesh Kumar",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_phone",
+                  "value": "9876543210",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_email",
+                  "value": "rajesh.updated@boroma.com",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "NewSecret@123",
+                  "type": "text"
+                },
+                {
+                  "key": "profile_img",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Driver via PATCH (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver/update/:id"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_name",
+                  "value": "Rajesh Kumar",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_phone",
+                  "value": "9876543210",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_email",
+                  "value": "rajesh.updated@boroma.com",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "NewSecret@123",
+                  "type": "text"
+                },
+                {
+                  "key": "profile_img",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
             }
           }
         },
@@ -1252,6 +1535,730 @@
           "name": "Register a new driver (POST)",
           "request": {
             "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver/register"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_name",
+                  "value": "Rajesh Kumar",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_phone",
+                  "value": "9876543210",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_email",
+                  "value": "rajesh@boroma.com",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "Pass@123",
+                  "type": "text"
+                },
+                {
+                  "key": "profile_img",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register / Create Driver (alias of /register) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver/save"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_name",
+                  "value": "Rajesh Kumar",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_phone",
+                  "value": "9876543210",
+                  "type": "text"
+                },
+                {
+                  "key": "driver_email",
+                  "value": "rajesh@boroma.com",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "Pass@123",
+                  "type": "text"
+                },
+                {
+                  "key": "profile_img",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get All Drivers (alias of /getAll) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver/get"
+            }
+          }
+        },
+        {
+          "name": "Toggle Driver Status (alias with /toggle-status/:id) (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver/toggle-status/:id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Driver Details",
+      "description": "Driver KYC documents (Licence, Aadhar Card) upload, single/all fetch, toggle status and delete",
+      "item": [
+        {
+          "name": "Create driver document record (without ID) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/save"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "doc_type",
+                  "value": "L",
+                  "type": "text"
+                },
+                {
+                  "key": "doc_url",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2030-12-31",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update driver document record via POST (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/save/:id"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "doc_type",
+                  "value": "L",
+                  "type": "text"
+                },
+                {
+                  "key": "doc_url",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2030-12-31",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update driver document record via PUT (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/save/:id"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "driver_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "doc_type",
+                  "value": "L",
+                  "type": "text"
+                },
+                {
+                  "key": "doc_url",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2030-12-31",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get all driver details (with optional filters) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/get"
+            }
+          }
+        },
+        {
+          "name": "Get single driver detail by ID (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/get/:id"
+            }
+          }
+        },
+        {
+          "name": "Toggle driver document status (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/:id/toggle-status"
+            }
+          }
+        },
+        {
+          "name": "Delete driver document record (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-details/delete/:id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vehicle RC",
+      "description": "Vehicle Registration Certificate (RC) document management (Upload, Read, Update, Delete, Toggle Status)",
+      "item": [
+        {
+          "name": "Upload / Create a Vehicle RC record (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/uploadRC"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2028-12-31",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get all Vehicle RC records (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/getAllRC"
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle RC records for a specific vehicle (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/vehical/:vehical_id"
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle RC record by ID (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/get/:id"
+            }
+          }
+        },
+        {
+          "name": "Update Vehicle RC record (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/update/:id"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2029-01-01",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Vehicle RC record status (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/:id/toggle-status"
+            }
+          }
+        },
+        {
+          "name": "Delete Vehicle RC record (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/delete/:id"
+            }
+          }
+        },
+        {
+          "name": "Create Vehicle RC (alias) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/save"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2028-12-31",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vehicle RC (alias) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/create"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2028-12-31",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get all Vehicle RC records (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/getAll"
+            }
+          }
+        },
+        {
+          "name": "Get all Vehicle RC records (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/get"
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle RC records by vehicle_id (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/vehicle/:vehicle_id"
+            }
+          }
+        },
+        {
+          "name": "Toggle Vehicle RC Status (alias) (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-rc/toggle-status/:id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vehicle Insurance",
+      "description": "Vehicle Insurance Certificate document management (Upload, Read, Update, Delete, Toggle Status)",
+      "item": [
+        {
+          "name": "Upload / Create a Vehicle Insurance record (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/uploadInsurance"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2028-12-31",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get all Vehicle Insurance records (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/getAllInsurance"
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle Insurance records for a specific vehicle (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/vehical/:vehical_id"
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle Insurance record by ID (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/get/:id"
+            }
+          }
+        },
+        {
+          "name": "Update Vehicle Insurance record (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/update/:id"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2029-01-01",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Vehicle Insurance record status (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/:id/toggle-status"
+            }
+          }
+        },
+        {
+          "name": "Delete Vehicle Insurance record (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/delete/:id"
+            }
+          }
+        },
+        {
+          "name": "Create Vehicle Insurance (alias) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/save"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2028-12-31",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vehicle Insurance (alias) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/create"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "vehical_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "exp_date",
+                  "value": "2028-12-31",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get all Vehicle Insurance records (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/getAll"
+            }
+          }
+        },
+        {
+          "name": "Get all Vehicle Insurance records (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/get"
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle Insurance records by vehicle_id (alias) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/vehicle/:vehicle_id"
+            }
+          }
+        },
+        {
+          "name": "Toggle Vehicle Insurance Status (alias) (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/vehicle-insurance/toggle-status/:id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Company Operator",
+      "description": "Company operator admin management (Create, Read, Update, Delete, Toggle Status & Approval)",
+      "item": [
+        {
+          "name": "Create a new Company Operator (POST)",
+          "request": {
+            "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
@@ -1259,7 +2266,328 @@
               }
             ],
             "url": {
-              "raw": ":{baseUrl}/driver/register"
+              "raw": ":{baseUrl}/company-operator-admin/create"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get all Company Operators (supports search, filters & pagination) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/company-operator-admin/get-all"
+            }
+          }
+        },
+        {
+          "name": "Get Company Operator by ID (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/company-operator-admin/get/:id"
+            }
+          }
+        },
+        {
+          "name": "Update Company Operator details (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/company-operator-admin/update/:id"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Toggle Company Operator active status (is_active: 1 <-> 0) (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/company-operator-admin/toggle-status/:id"
+            }
+          }
+        },
+        {
+          "name": "Toggle Company Operator approval status (is_approved: 1 <-> 0) (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/company-operator-admin/toggle-approval/:id"
+            }
+          }
+        },
+        {
+          "name": "Delete Company Operator by ID (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/company-operator-admin/delete/:id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Booking",
+      "description": "Vehicle booking management with unified Guest creation and management",
+      "item": [
+        {
+          "name": "Create a new Booking (Unified API: saves Guest + Booking details in single request) (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/booking/save"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get All Bookings with relations (Guest, TransportType, VehicleType) (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking/getAll"
+            }
+          }
+        },
+        {
+          "name": "Get Single Booking by ID with Guest and Category details (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking/get/:id"
+            }
+          }
+        },
+        {
+          "name": "Update Booking & associated Guest details in single API (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/booking/update/:id"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Update Booking & associated Guest details (PATCH alias) (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/booking/update/:id"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Delete Booking by ID (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking/delete/:id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Booking Assign Transport",
+      "description": "Assigning available transports/vehicles to bookings by authorized Admins",
+      "item": [
+        {
+          "name": "Get Available Transports / Vehicles for assignment (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking-assign/available-transports"
+            }
+          }
+        },
+        {
+          "name": "Get Available Transports tailored to a specific Booking (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking-assign/available-transports/:booking_id"
+            }
+          }
+        },
+        {
+          "name": "Assign Transport / Vehicle to a Booking (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/booking-assign/assign"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get all assigned transports / vehicle assignments (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking-assign/getAll"
+            }
+          }
+        },
+        {
+          "name": "Get assigned transport details for a specific Booking (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/booking-assign/by-booking/:booking_id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Driver Assign",
+      "description": "Driver assignment to bookings and assigned transports (Create, Read, Update, Delete, Toggle Status)",
+      "item": [
+        {
+          "name": "Get all driver assignments (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/getAll"
+            }
+          }
+        },
+        {
+          "name": "Get driver assignments for specific booking (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/by-booking/:booking_id"
+            }
+          }
+        },
+        {
+          "name": "Get driver assignment by ID (GET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/get/:id"
+            }
+          }
+        },
+        {
+          "name": "Update driver assignment (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/update/:id"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"booking_id\": 1,\n  \"assign_transport_id\": 2,\n  \"status\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "Toggle driver assignment status (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/:id/toggle-status"
+            }
+          }
+        },
+        {
+          "name": "Delete driver assignment (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/delete/:id"
+            }
+          }
+        },
+        {
+          "name": "Create driver assignment (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": ":{baseUrl}/driver-assign/create"
             },
             "body": {
               "mode": "raw",
