@@ -18,6 +18,7 @@ const VehicleInsuranceRoutes = require('./vehicle_insurance/vehicle_insurance.ro
 const DriverRoutes = require('./driver/driver.routes')
 const DriverDetailsRoutes = require('./driver_details/driver_details.routes')
 const CompanyOperatorRoutes = require('./company_operator/company_operator.routes')
+const CompanyOperatorAdminMapRoutes = require('./company_operator_admin_map/company_operator_admin_map.routes')
 const BookingRoutes = require('./booking/booking.routes')
 const BookingAssignTransportRoutes = require('./booking_assign_transport/booking_assign_transport.routes')
 const BookingPassangerListRoutes = require('./booking_passanger_list/booking_passanger_list.routes')
@@ -63,7 +64,9 @@ router.use('/driver-details', DriverDetailsRoutes)
 router.use('/driver-detail', DriverDetailsRoutes)
 
 
-router.use('/company-operator-admin', CompanyOperatorRoutes)
+router.use('/company-operator', CompanyOperatorRoutes)
+router.use('/company-operator-admin-map', CompanyOperatorAdminMapRoutes)
+router.use('/company-operator-map', CompanyOperatorAdminMapRoutes)
 
 router.use('/booking', BookingRoutes)
 router.use('/bookings', BookingRoutes)

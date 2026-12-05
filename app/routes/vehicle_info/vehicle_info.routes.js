@@ -17,6 +17,14 @@ router.get("/vehicle-details/:vehicle_id", mappingController.getVehicleFullDetai
 router.get("/details", mappingController.getAllVehiclesFullDetails);
 router.get("/details/:id", mappingController.getVehicleFullDetails);
 
+// Get complete vehicle documents compliance listing (RC, Fitness, Insurance, PUC, Permit, Road Tax)
+router.get("/documents-summary", vehicleInfoController.getVehiclesDocumentsSummary);
+
+
+// // Get complete vehicle documents compliance listing (RC, Fitness, Insurance, PUC, Permit, Road Tax)
+// router.get("/documents-summary", vehicleInfoController.getVehiclesDocumentsSummary);
+// router.get("/compliance-list", vehicleInfoController.getVehiclesDocumentsSummary);
+
 // Get all vehicle info
 router.get("/get", mappingController.getAllVehiclesFullDetails);
 

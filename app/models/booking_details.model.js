@@ -2,6 +2,7 @@ const { DataTypes } = require("sequelize");
 const { sequelize } = require("../config/db");
 const Guest = require("./guest.model");
 const Category = require("./category.model");
+const Company = require("./company.model");
 
 // Define BookingDetails Model
 const BookingDetails = sequelize.define(
@@ -53,6 +54,15 @@ const BookingDetails = sequelize.define(
       },
     },
 
+    company_id: {
+      type: DataTypes.BIGINT,
+      allowNull: false,
+      references: {
+        model: Company,
+        key: "id",
+      },
+    },
+
     transport_type: {
       type: DataTypes.BIGINT,
       allowNull: true,
@@ -86,6 +96,9 @@ const BookingDetails = sequelize.define(
 // Associations
 BookingDetails.belongsTo(Guest, { foreignKey: "guest_id", as: "guest" });
 Guest.hasMany(BookingDetails, { foreignKey: "guest_id", as: "bookings" });
+
+BookingDetails.belongsTo(Company, { foreignKey: "company_id", as: "company" });
+Company.hasMany(BookingDetails, { foreignKey: "company_id", as: "bookings" });
 
 // Category Associations (transport_type & vehicle_type)
 BookingDetails.belongsTo(Category, { foreignKey: "transport_type", as: "transportType" });

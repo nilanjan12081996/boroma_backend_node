@@ -3,6 +3,93 @@ const { sequelize } = require("../../config/db");
 const BookingDetails = require("../../models/booking_details.model");
 const Guest = require("../../models/guest.model");
 const Category = require("../../models/category.model");
+const Company = require("../../models/company.model");
+const BookingAssignTransport = require("../../models/booking_assign_transport.model");
+const DriverAssign = require("../../models/driver_assign.model");
+const Driver = require("../../models/driver.model");
+const DriverDetails = require("../../models/driver_details.model");
+const VehicleInfo = require("../../models/vehicle_info.model");
+
+/**
+ * Shared include configuration for BookingDetails queries.
+ */
+const getBookingIncludes = (guestWhere) => [
+  {
+    model: Company,
+    as: "company",
+    attributes: ["id", "company_name", "company_email", "status"],
+  },
+  {
+    model: Guest,
+    as: "guest",
+    ...(guestWhere && Object.keys(guestWhere).length ? { where: guestWhere } : {}),
+    attributes: ["id", "guest_name", "mobile", "email", "status", "created_at"],
+  },
+  {
+    model: Category,
+    as: "transportType",
+    attributes: ["id", "category_name", "short_name", "status"],
+  },
+  {
+    model: Category,
+    as: "vehicleType",
+    attributes: ["id", "category_name", "short_name", "status"],
+  },
+  {
+    model: DriverAssign,
+    as: "driverAssignments",
+    separate: true,
+    order: [["id", "DESC"]],
+    include: [
+      {
+        model: Driver,
+        as: "driver",
+        attributes: ["id", "driver_name", "driver_phone", "driver_email", "profile_img", "status"],
+        include: [
+          {
+            model: DriverDetails,
+            as: "driverDetails",
+            required: false,
+            attributes: ["id", "doc_type", "doc_url", "exp_date", "status"],
+          },
+        ],
+      },
+      {
+        model: BookingAssignTransport,
+        as: "assignedTransport",
+        attributes: ["id", "transport_id", "transport_type", "status"],
+        include: [
+          {
+            model: VehicleInfo,
+            as: "vehicle",
+            attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+/**
+ * Validate that a company exists and is active.
+ */
+const validateCompanyForBooking = async (companyId, transaction) => {
+  const parsedId = Number(companyId);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    return { status: 400, message: "Valid company_id is required" };
+  }
+
+  const company = await Company.findByPk(parsedId, { transaction });
+  if (!company) {
+    return { status: 404, message: `Company with ID ${parsedId} not found` };
+  }
+
+  if (company.status === 0) {
+    return { status: 400, message: "Selected company is not active" };
+  }
+
+  return { companyId: parsedId, company };
+};
 
 /**
  * Helper: Generate unique Booking ID (e.g., BK-1731481234-9876)
@@ -20,6 +107,7 @@ const generateBookingId = () => {
  *   guest_name: "John Doe",
  *   mobile: "9876543210",
  *   email: "john@example.com",     // optional
+ *   company_id: 2,                 // required (Company ID)
  *   date: "2026-11-20",
  *   pickup_place: "Airport",
  *   seat_require: 4,
@@ -36,9 +124,11 @@ exports.createBooking = async (req, res) => {
       guest_name,
       mobile,
       email,
+      company_id,
       date,
       pickup_place,
       seat_require,
+      car_type,
       vehicle_type,
       transport_type,
       status,
@@ -47,6 +137,22 @@ exports.createBooking = async (req, res) => {
     const targetVehicleType = vehicle_type !== undefined ? vehicle_type : car_type;
 
     // --- Validations ---
+    if (company_id === undefined || company_id === null || company_id === "") {
+      await t.rollback();
+      return res.status(400).json({
+        success: false,
+        message: "company_id is required",
+      });
+    }
+
+    const companyCheck = await validateCompanyForBooking(company_id, t);
+    if (companyCheck.status) {
+      await t.rollback();
+      return res.status(companyCheck.status).json({
+        success: false,
+        message: companyCheck.message,
+      });
+    }
     if (!guest_name || !guest_name.trim()) {
       await t.rollback();
       return res.status(400).json({
@@ -142,6 +248,7 @@ exports.createBooking = async (req, res) => {
     const booking = await BookingDetails.create(
       {
         booking_id,
+        company_id: companyCheck.companyId,
         guest_id: guest.id,
         date,
         pickup_place: pickup_place ? pickup_place.trim() : null,
@@ -158,23 +265,7 @@ exports.createBooking = async (req, res) => {
 
     // Fetch complete booking with relations
     const completeBooking = await BookingDetails.findByPk(booking.id, {
-      include: [
-        {
-          model: Guest,
-          as: "guest",
-          attributes: ["id", "guest_name", "mobile", "email", "status", "created_at"],
-        },
-        {
-          model: Category,
-          as: "transportType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-        {
-          model: Category,
-          as: "vehicleType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-      ],
+      include: getBookingIncludes(),
     });
 
     return res.status(201).json({
@@ -206,6 +297,7 @@ exports.updateBooking = async (req, res) => {
       guest_name,
       mobile,
       email,
+      company_id,
       date,
       pickup_place,
       seat_require,
@@ -243,6 +335,24 @@ exports.updateBooking = async (req, res) => {
 
     // --- Step 2: Update Booking Details ---
     const bookingUpdates = {};
+    if (company_id !== undefined) {
+      if (company_id === null || company_id === "") {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "company_id cannot be empty",
+        });
+      }
+      const companyCheck = await validateCompanyForBooking(company_id, t);
+      if (companyCheck.status) {
+        await t.rollback();
+        return res.status(companyCheck.status).json({
+          success: false,
+          message: companyCheck.message,
+        });
+      }
+      bookingUpdates.company_id = companyCheck.companyId;
+    }
     if (date !== undefined) bookingUpdates.date = date;
     if (pickup_place !== undefined) bookingUpdates.pickup_place = pickup_place ? pickup_place.trim() : null;
     if (seat_require !== undefined) bookingUpdates.seat_require = seat_require ? parseInt(seat_require, 10) : null;
@@ -284,23 +394,7 @@ exports.updateBooking = async (req, res) => {
 
     // Fetch updated booking with relations
     const updatedBooking = await BookingDetails.findByPk(id, {
-      include: [
-        {
-          model: Guest,
-          as: "guest",
-          attributes: ["id", "guest_name", "mobile", "email", "status", "created_at"],
-        },
-        {
-          model: Category,
-          as: "transportType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-        {
-          model: Category,
-          as: "vehicleType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-      ],
+      include: getBookingIncludes(),
     });
 
     return res.status(200).json({
@@ -328,6 +422,7 @@ exports.getAllBookings = async (req, res) => {
     const {
       search,
       status,
+      company_id,
       date,
       transport_type,
       vehicle_type,
@@ -338,6 +433,10 @@ exports.getAllBookings = async (req, res) => {
     const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
     const whereConditions = {};
     const guestWhereConditions = {};
+
+    if (company_id) {
+      whereConditions.company_id = parseInt(company_id, 10);
+    }
 
     if (status !== undefined && status !== "") {
       whereConditions.status = status;
@@ -351,7 +450,7 @@ exports.getAllBookings = async (req, res) => {
       whereConditions.transport_type = transport_type;
     }
 
-    const targetVehicleType = vehicle_type || car_type;
+    const targetVehicleType = vehicle_type;
     if (targetVehicleType) {
       whereConditions.vehicle_type = targetVehicleType;
     }
@@ -366,24 +465,7 @@ exports.getAllBookings = async (req, res) => {
 
     const { count, rows } = await BookingDetails.findAndCountAll({
       where: whereConditions,
-      include: [
-        {
-          model: Guest,
-          as: "guest",
-          where: Object.keys(guestWhereConditions).length ? guestWhereConditions : undefined,
-          attributes: ["id", "guest_name", "mobile", "email", "status", "created_at"],
-        },
-        {
-          model: Category,
-          as: "transportType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-        {
-          model: Category,
-          as: "vehicleType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-      ],
+      include: getBookingIncludes(guestWhereConditions),
       order: [["id", "DESC"]],
       limit: parseInt(limit, 10),
       offset: offset,
@@ -416,23 +498,7 @@ exports.getBookingById = async (req, res) => {
     const { id } = req.params;
 
     const booking = await BookingDetails.findByPk(id, {
-      include: [
-        {
-          model: Guest,
-          as: "guest",
-          attributes: ["id", "guest_name", "mobile", "email", "status", "created_at"],
-        },
-        {
-          model: Category,
-          as: "transportType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-        {
-          model: Category,
-          as: "vehicleType",
-          attributes: ["id", "category_name", "short_name", "status"],
-        },
-      ],
+      include: getBookingIncludes(),
     });
 
     if (!booking) {
@@ -461,24 +527,58 @@ exports.getBookingById = async (req, res) => {
  * URL: DELETE /api/booking/delete/:id
  */
 exports.deleteBooking = async (req, res) => {
+  const t = await sequelize.transaction();
+
   try {
     const { id } = req.params;
 
-    const booking = await BookingDetails.findByPk(id);
+    const booking = await BookingDetails.findByPk(id, { transaction: t });
     if (!booking) {
+      await t.rollback();
       return res.status(404).json({
         success: false,
         message: `Booking with ID ${id} not found`,
       });
     }
 
-    await booking.destroy();
+    const bookingId = booking.id;
+
+    // Collect assigned transport IDs so all related driver assignments are removed first
+    const assignedTransports = await BookingAssignTransport.findAll({
+      where: { booking_id: bookingId },
+      attributes: ["id"],
+      transaction: t,
+    });
+    const assignTransportIds = assignedTransports.map((row) => row.id);
+
+    await DriverAssign.destroy({
+      where:
+        assignTransportIds.length > 0
+          ? {
+            [Op.or]: [
+              { booking_id: bookingId },
+              { assign_transport_id: { [Op.in]: assignTransportIds } },
+            ],
+          }
+          : { booking_id: bookingId },
+      transaction: t,
+    });
+
+    await BookingAssignTransport.destroy({
+      where: { booking_id: bookingId },
+      transaction: t,
+    });
+
+    await booking.destroy({ transaction: t });
+
+    await t.commit();
 
     return res.status(200).json({
       success: true,
       message: "Booking deleted successfully",
     });
   } catch (error) {
+    await t.rollback();
     console.error("Delete Booking Error:", error);
     return res.status(500).json({
       success: false,

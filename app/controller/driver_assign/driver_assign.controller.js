@@ -1,7 +1,9 @@
+const { Op } = require("sequelize");
 const DriverAssign = require("../../models/driver_assign.model");
 const BookingDetails = require("../../models/booking_details.model");
 const BookingAssignTransport = require("../../models/booking_assign_transport.model");
 const VehicleInfo = require("../../models/vehicle_info.model");
+const Driver = require("../../models/driver.model");
 
 // Common associations to include
 const includeRelations = [
@@ -19,12 +21,17 @@ const includeRelations = [
       },
     ],
   },
+  {
+    model: Driver,
+    as: "driver",
+    attributes: ["id", "driver_name", "driver_phone", "driver_email", "profile_img", "status"],
+  },
 ];
 
-// 1. Create / Assign Driver
+// 1. Create / Assign Driver (1 driver per assigned transport; updates if already assigned)
 exports.createDriverAssign = async (req, res) => {
   try {
-    const { booking_id, assign_transport_id, status } = req.body;
+    const { booking_id, assign_transport_id, driver_id, status } = req.body;
 
     if (!booking_id) {
       return res.status(400).json({
@@ -40,6 +47,13 @@ exports.createDriverAssign = async (req, res) => {
       });
     }
 
+    if (!driver_id) {
+      return res.status(400).json({
+        success: false,
+        message: "driver_id is required",
+      });
+    }
+
     // Verify Booking exists
     const booking = await BookingDetails.findByPk(booking_id);
     if (!booking) {
@@ -49,7 +63,7 @@ exports.createDriverAssign = async (req, res) => {
       });
     }
 
-    // Verify AssignTransport exists
+    // Verify AssignTransport exists and belongs to the booking
     const assignedTransport = await BookingAssignTransport.findByPk(assign_transport_id);
     if (!assignedTransport) {
       return res.status(404).json({
@@ -58,10 +72,70 @@ exports.createDriverAssign = async (req, res) => {
       });
     }
 
+    if (Number(assignedTransport.booking_id) !== Number(booking_id)) {
+      return res.status(400).json({
+        success: false,
+        message: "assign_transport_id does not belong to the specified booking_id",
+      });
+    }
+
+    // Verify Driver exists
+    const driver = await Driver.findByPk(driver_id);
+    if (!driver) {
+      return res.status(404).json({
+        success: false,
+        message: `Driver with ID ${driver_id} not found`,
+      });
+    }
+
+    // Prevent assigning a driver who is already assigned in driver_assign (same or another booking)
+    const driverUsedElsewhere = await DriverAssign.findOne({
+      where: {
+        driver_id,
+        assign_transport_id: { [Op.ne]: assign_transport_id },
+      },
+    });
+
+    if (driverUsedElsewhere) {
+      return res.status(409).json({
+        success: false,
+        message:
+          Number(driverUsedElsewhere.booking_id) === Number(booking_id)
+            ? "This driver is already assigned to another vehicle in this booking"
+            : "This driver is already assigned to another booking",
+      });
+    }
+
+    // Enforce 1 driver per vehicle: update existing record if present, else create
+    const existingAssignment = await DriverAssign.findOne({
+      where: { booking_id, assign_transport_id },
+    });
+
+    const nextStatus = status !== undefined ? Number(status) : 1;
+
+    if (existingAssignment) {
+      await existingAssignment.update({
+        driver_id,
+        status: nextStatus,
+        updated_at: new Date(),
+      });
+
+      const updatedFull = await DriverAssign.findByPk(existingAssignment.id, {
+        include: includeRelations,
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Driver assignment updated successfully",
+        data: updatedFull,
+      });
+    }
+
     const assignment = await DriverAssign.create({
       booking_id,
       assign_transport_id,
-      status: status !== undefined ? Number(status) : 1,
+      driver_id,
+      status: nextStatus,
       created_at: new Date(),
       updated_at: new Date(),
     });
@@ -179,7 +253,7 @@ exports.getDriverAssignByBookingId = async (req, res) => {
 exports.updateDriverAssign = async (req, res) => {
   try {
     const { id } = req.params;
-    const { booking_id, assign_transport_id, status } = req.body;
+    const { booking_id, assign_transport_id, driver_id, status } = req.body;
 
     const assignment = await DriverAssign.findByPk(id);
     if (!assignment) {
@@ -189,8 +263,12 @@ exports.updateDriverAssign = async (req, res) => {
       });
     }
 
+    const nextBookingId = booking_id !== undefined ? booking_id : assignment.booking_id;
+    const nextTransportAssignId =
+      assign_transport_id !== undefined ? assign_transport_id : assignment.assign_transport_id;
+
     // Verify Booking exists if changed
-    if (booking_id && booking_id !== assignment.booking_id) {
+    if (booking_id && Number(booking_id) !== Number(assignment.booking_id)) {
       const booking = await BookingDetails.findByPk(booking_id);
       if (!booking) {
         return res.status(404).json({
@@ -201,7 +279,10 @@ exports.updateDriverAssign = async (req, res) => {
     }
 
     // Verify AssignTransport exists if changed
-    if (assign_transport_id && assign_transport_id !== assignment.assign_transport_id) {
+    if (
+      assign_transport_id &&
+      Number(assign_transport_id) !== Number(assignment.assign_transport_id)
+    ) {
       const assignedTransport = await BookingAssignTransport.findByPk(assign_transport_id);
       if (!assignedTransport) {
         return res.status(404).json({
@@ -211,9 +292,38 @@ exports.updateDriverAssign = async (req, res) => {
       }
     }
 
+    // Verify Driver exists & isn't assigned to another vehicle in the same booking
+    if (driver_id !== undefined && driver_id !== null) {
+      const driver = await Driver.findByPk(driver_id);
+      if (!driver) {
+        return res.status(404).json({
+          success: false,
+          message: `Driver with ID ${driver_id} not found`,
+        });
+      }
+
+      const driverUsedElsewhere = await DriverAssign.findOne({
+        where: {
+          driver_id,
+          id: { [Op.ne]: id },
+        },
+      });
+
+      if (driverUsedElsewhere) {
+        return res.status(409).json({
+          success: false,
+          message:
+            Number(driverUsedElsewhere.booking_id) === Number(nextBookingId)
+              ? "This driver is already assigned to another vehicle in this booking"
+              : "This driver is already assigned to another booking",
+        });
+      }
+    }
+
     await assignment.update({
-      booking_id: booking_id !== undefined ? booking_id : assignment.booking_id,
-      assign_transport_id: assign_transport_id !== undefined ? assign_transport_id : assignment.assign_transport_id,
+      booking_id: nextBookingId,
+      assign_transport_id: nextTransportAssignId,
+      driver_id: driver_id !== undefined ? driver_id : assignment.driver_id,
       status: status !== undefined ? Number(status) : assignment.status,
       updated_at: new Date(),
     });

@@ -2,6 +2,7 @@ const { DataTypes } = require("sequelize");
 const { sequelize } = require("../config/db");
 const BookingDetails = require("./booking_details.model");
 const BookingAssignTransport = require("./booking_assign_transport.model");
+const Driver = require("./driver.model");
 
 // Define DriverAssign Model
 const DriverAssign = sequelize.define(
@@ -32,9 +33,18 @@ const DriverAssign = sequelize.define(
       },
     },
 
+    driver_id: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+      references: {
+        model: Driver,
+        key: "id",
+      },
+    },
+
     status: {
       type: DataTypes.TINYINT,
-      defaultValue: 1, // 1 = active / assigned, 0 = inactive
+      defaultValue: 1,
     },
 
     created_at: {
@@ -71,6 +81,16 @@ DriverAssign.belongsTo(BookingAssignTransport, {
 
 BookingAssignTransport.hasMany(DriverAssign, {
   foreignKey: "assign_transport_id",
+  as: "driverAssignments",
+});
+
+DriverAssign.belongsTo(Driver, {
+  foreignKey: "driver_id",
+  as: "driver",
+});
+
+Driver.hasMany(DriverAssign, {
+  foreignKey: "driver_id",
   as: "driverAssignments",
 });
 

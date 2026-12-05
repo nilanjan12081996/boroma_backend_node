@@ -18,9 +18,12 @@ const uploadProfileImg = uploadImage.fields([
 router.post("/register", uploadProfileImg, driverController.createDriver);
 router.post("/save", uploadProfileImg, driverController.createDriver);
 
-// Get All Drivers (?status=...&search=...)
+// Get All Drivers (?status=...&search=...&available_only=true)
 router.get("/getAll", driverController.getAllDrivers);
 router.get("/get", driverController.getAllDrivers);
+
+// Get Available Drivers (excluding drivers already in driver_assign)
+router.get("/available", driverController.getAvailableDrivers);
 
 // Get Driver by ID
 router.get("/get/:id", driverController.getDriverById);

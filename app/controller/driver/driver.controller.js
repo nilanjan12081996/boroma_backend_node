@@ -3,6 +3,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const Driver = require("../../models/driver.model");
+const DriverAssign = require("../../models/driver_assign.model");
 const { Op } = require("sequelize");
 
 // Helper to collect uploaded file from multer
@@ -145,30 +146,55 @@ exports.createDriver = async (req, res) => {
   }
 };
 
-// 2. Get All Drivers (?status=...&search=...)
+// Shared helper to fetch drivers with optional status, search, and availability filtering
+const queryDrivers = async ({ status, search, onlyAvailable }) => {
+  const filter = {};
+
+  if (status !== undefined && status !== "" && status !== "all") {
+    filter.status = Number(status);
+  }
+
+  if (onlyAvailable) {
+    const assignedRows = await DriverAssign.findAll({
+      attributes: ["driver_id"],
+      where: { driver_id: { [Op.ne]: null } },
+      raw: true,
+    });
+    const assignedDriverIds = [
+      ...new Set(assignedRows.map((row) => row.driver_id).filter(Boolean)),
+    ];
+    if (assignedDriverIds.length > 0) {
+      filter.id = { [Op.notIn]: assignedDriverIds };
+    }
+  }
+
+  if (search && search.trim()) {
+    const term = `%${search.trim()}%`;
+    filter[Op.or] = [
+      { driver_name: { [Op.like]: term } },
+      { driver_phone: { [Op.like]: term } },
+      { driver_email: { [Op.like]: term } },
+    ];
+  }
+
+  return Driver.findAll({
+    where: filter,
+    attributes: { exclude: ["password", "otp", "otp_exp"] },
+    order: [["id", "DESC"]],
+  });
+};
+
+// 2. Get All Drivers (?status=...&search=...&available_only=true)
 exports.getAllDrivers = async (req, res) => {
   try {
-    const { status, search } = req.query;
-    const filter = {};
+    const { status, search, available_only, exclude_assigned } = req.query;
+    const onlyAvailable =
+      available_only === "true" ||
+      available_only === "1" ||
+      exclude_assigned === "true" ||
+      exclude_assigned === "1";
 
-    if (status !== undefined && status !== "" && status !== "all") {
-      filter.status = Number(status);
-    }
-
-    if (search && search.trim()) {
-      const term = `%${search.trim()}%`;
-      filter[Op.or] = [
-        { driver_name: { [Op.like]: term } },
-        { driver_phone: { [Op.like]: term } },
-        { driver_email: { [Op.like]: term } },
-      ];
-    }
-
-    const drivers = await Driver.findAll({
-      where: filter,
-      attributes: { exclude: ["password", "otp", "otp_exp"] },
-      order: [["id", "DESC"]],
-    });
+    const drivers = await queryDrivers({ status, search, onlyAvailable });
 
     return res.status(200).json({
       success: true,
@@ -181,6 +207,28 @@ exports.getAllDrivers = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch drivers",
+      error: error.message,
+    });
+  }
+};
+
+// 2b. Get Available Drivers (not currently assigned in driver_assign)
+exports.getAvailableDrivers = async (req, res) => {
+  try {
+    const { status = 1, search } = req.query;
+    const drivers = await queryDrivers({ status, search, onlyAvailable: true });
+
+    return res.status(200).json({
+      success: true,
+      message: "Available drivers fetched successfully",
+      total: drivers.length,
+      data: drivers,
+    });
+  } catch (error) {
+    console.error("Get available Drivers error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch available drivers",
       error: error.message,
     });
   }
