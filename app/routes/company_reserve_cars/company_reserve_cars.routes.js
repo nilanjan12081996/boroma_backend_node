@@ -5,10 +5,15 @@ const authCheck = require("../../middleware/authCheck");
 
 router.use(authCheck);
 
+// Available vehicles & drivers for fixed booking (excludes vehicles/drivers booked in fixed or demand bookings)
+router.get("/available-transports", companyReserveCarsController.getAvailableTransports);
+router.get("/available-vehicles", companyReserveCarsController.getAvailableTransports);
+router.get("/available-drivers", companyReserveCarsController.getAvailableDrivers);
+
 // Create a company reserved car record
 router.post("/create", companyReserveCarsController.createCompanyReserveCar);
 
-// Get all company reserved cars (supports ?company_id=&transport_id=&status=&search=)
+// Get all company reserved cars (supports ?company_id=&transport_id=&driver_id=&status=&search=)
 router.get("/getAll", companyReserveCarsController.getAllCompanyReserveCars);
 
 
@@ -21,7 +26,7 @@ router.get("/get/:id", companyReserveCarsController.getCompanyReserveCarById);
 
 // Update company reserved car by ID
 router.put("/update/:id", companyReserveCarsController.updateCompanyReserveCar);
-//router.patch("/update/:id", companyReserveCarsController.updateCompanyReserveCar);
+
 
 // Toggle status (1 <-> 0)
 router.patch("/toggle-status/:id", companyReserveCarsController.toggleCompanyReserveCarStatus);

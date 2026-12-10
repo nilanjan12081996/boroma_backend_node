@@ -4,6 +4,7 @@ const BookingDetails = require("../../models/booking_details.model");
 const BookingAssignTransport = require("../../models/booking_assign_transport.model");
 const VehicleInfo = require("../../models/vehicle_info.model");
 const Driver = require("../../models/driver.model");
+const { checkDriverConflict } = require("../../utils/fleetAvailability");
 
 // Common associations to include
 const includeRelations = [
@@ -88,21 +89,16 @@ exports.createDriverAssign = async (req, res) => {
       });
     }
 
-    // Prevent assigning a driver who is already assigned in driver_assign (same or another booking)
-    const driverUsedElsewhere = await DriverAssign.findOne({
-      where: {
-        driver_id,
-        assign_transport_id: { [Op.ne]: assign_transport_id },
-      },
+    // Prevent assigning a driver already assigned in fixed booking or another on-demand booking
+    const driverConflict = await checkDriverConflict(driver_id, {
+      targetMode: "demand",
+      excludeAssignTransportId: assign_transport_id,
     });
 
-    if (driverUsedElsewhere) {
+    if (driverConflict) {
       return res.status(409).json({
         success: false,
-        message:
-          Number(driverUsedElsewhere.booking_id) === Number(booking_id)
-            ? "This driver is already assigned to another vehicle in this booking"
-            : "This driver is already assigned to another booking",
+        message: driverConflict.message,
       });
     }
 
@@ -302,20 +298,15 @@ exports.updateDriverAssign = async (req, res) => {
         });
       }
 
-      const driverUsedElsewhere = await DriverAssign.findOne({
-        where: {
-          driver_id,
-          id: { [Op.ne]: id },
-        },
+      const driverConflict = await checkDriverConflict(driver_id, {
+        targetMode: "demand",
+        excludeDriverAssignId: id,
       });
 
-      if (driverUsedElsewhere) {
+      if (driverConflict) {
         return res.status(409).json({
           success: false,
-          message:
-            Number(driverUsedElsewhere.booking_id) === Number(nextBookingId)
-              ? "This driver is already assigned to another vehicle in this booking"
-              : "This driver is already assigned to another booking",
+          message: driverConflict.message,
         });
       }
     }

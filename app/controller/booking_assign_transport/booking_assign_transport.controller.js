@@ -8,6 +8,10 @@ const CategoryVehicalMap = require("../../models/category_vehical_map.model");
 const Guest = require("../../models/guest.model");
 const DriverAssign = require("../../models/driver_assign.model");
 const Driver = require("../../models/driver.model");
+const {
+  getBookedVehicleIds,
+  checkVehicleConflict,
+} = require("../../utils/fleetAvailability");
 
 const assignmentInclude = [
   {
@@ -61,7 +65,13 @@ const resolveVehicleTransportType = (vehicle, requestedType) => {
 
 exports.getAvailableTransports = async (req, res) => {
   try {
-    const { booking_id, vehicle_type, transport_type, min_seats } = req.query;
+    const {
+      booking_id,
+      exclude_booking_id,
+      vehicle_type,
+      transport_type,
+      min_seats,
+    } = req.query;
 
     let targetVehicleType = vehicle_type;
     let targetMinSeats = min_seats ? parseInt(min_seats, 10) : null;
@@ -93,6 +103,13 @@ exports.getAvailableTransports = async (req, res) => {
     const vehicleWhere = { status: 1 };
     if (targetMinSeats) {
       vehicleWhere.no_of_seat = { [Op.gte]: targetMinSeats };
+    }
+
+    const { allBookedVehicleIds } = await getBookedVehicleIds({
+      excludeBookingId: exclude_booking_id || booking_id || null,
+    });
+    if (allBookedVehicleIds.length > 0) {
+      vehicleWhere.id = { [Op.notIn]: allBookedVehicleIds };
     }
 
     // Category filter if vehicle_type / category_id is specified
@@ -268,6 +285,19 @@ exports.assignTransport = async (req, res) => {
           });
         }
 
+        const vehicleConflict = await checkVehicleConflict(item.transport_id, {
+          targetMode: "demand",
+          excludeBookingId: booking_id,
+          transaction: t,
+        });
+        if (vehicleConflict) {
+          await t.rollback();
+          return res.status(409).json({
+            success: false,
+            message: `${vehicle.vehicle_no}: ${vehicleConflict.message}`,
+          });
+        }
+
         const finalTransportType = resolveVehicleTransportType(vehicle, item.transport_type);
 
         const existing = await BookingAssignTransport.findOne({
@@ -336,6 +366,19 @@ exports.assignTransport = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: `Transport / Vehicle with ID ${transport_id} not found`,
+      });
+    }
+
+    const vehicleConflict = await checkVehicleConflict(transport_id, {
+      targetMode: "demand",
+      excludeBookingId: booking_id,
+      transaction: t,
+    });
+    if (vehicleConflict) {
+      await t.rollback();
+      return res.status(409).json({
+        success: false,
+        message: `${vehicle.vehicle_no}: ${vehicleConflict.message}`,
       });
     }
 

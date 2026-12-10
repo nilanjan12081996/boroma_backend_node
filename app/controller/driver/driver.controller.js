@@ -4,6 +4,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const Driver = require("../../models/driver.model");
 const DriverAssign = require("../../models/driver_assign.model");
+const { getBookedDriverIds } = require("../../utils/fleetAvailability");
 const { Op } = require("sequelize");
 
 // Helper to collect uploaded file from multer
@@ -147,7 +148,13 @@ exports.createDriver = async (req, res) => {
 };
 
 // Shared helper to fetch drivers with optional status, search, and availability filtering
-const queryDrivers = async ({ status, search, onlyAvailable }) => {
+const queryDrivers = async ({
+  status,
+  search,
+  onlyAvailable,
+  excludeReserveId = null,
+  excludeBookingId = null,
+}) => {
   const filter = {};
 
   if (status !== undefined && status !== "" && status !== "all") {
@@ -155,16 +162,12 @@ const queryDrivers = async ({ status, search, onlyAvailable }) => {
   }
 
   if (onlyAvailable) {
-    const assignedRows = await DriverAssign.findAll({
-      attributes: ["driver_id"],
-      where: { driver_id: { [Op.ne]: null } },
-      raw: true,
+    const { allBookedDriverIds } = await getBookedDriverIds({
+      excludeReserveId,
+      excludeBookingId,
     });
-    const assignedDriverIds = [
-      ...new Set(assignedRows.map((row) => row.driver_id).filter(Boolean)),
-    ];
-    if (assignedDriverIds.length > 0) {
-      filter.id = { [Op.notIn]: assignedDriverIds };
+    if (allBookedDriverIds.length > 0) {
+      filter.id = { [Op.notIn]: allBookedDriverIds };
     }
   }
 
@@ -187,14 +190,27 @@ const queryDrivers = async ({ status, search, onlyAvailable }) => {
 // 2. Get All Drivers (?status=...&search=...&available_only=true)
 exports.getAllDrivers = async (req, res) => {
   try {
-    const { status, search, available_only, exclude_assigned } = req.query;
+    const {
+      status,
+      search,
+      available_only,
+      exclude_assigned,
+      exclude_reserve_id,
+      exclude_booking_id,
+    } = req.query;
     const onlyAvailable =
       available_only === "true" ||
       available_only === "1" ||
       exclude_assigned === "true" ||
       exclude_assigned === "1";
 
-    const drivers = await queryDrivers({ status, search, onlyAvailable });
+    const drivers = await queryDrivers({
+      status,
+      search,
+      onlyAvailable,
+      excludeReserveId: exclude_reserve_id || null,
+      excludeBookingId: exclude_booking_id || null,
+    });
 
     return res.status(200).json({
       success: true,
@@ -212,11 +228,17 @@ exports.getAllDrivers = async (req, res) => {
   }
 };
 
-// 2b. Get Available Drivers (not currently assigned in driver_assign)
+// 2b. Get Available Drivers (not currently assigned in driver_assign or company_reserve_cars)
 exports.getAvailableDrivers = async (req, res) => {
   try {
-    const { status = 1, search } = req.query;
-    const drivers = await queryDrivers({ status, search, onlyAvailable: true });
+    const { status = 1, search, exclude_reserve_id, exclude_booking_id } = req.query;
+    const drivers = await queryDrivers({
+      status,
+      search,
+      onlyAvailable: true,
+      excludeReserveId: exclude_reserve_id || null,
+      excludeBookingId: exclude_booking_id || null,
+    });
 
     return res.status(200).json({
       success: true,

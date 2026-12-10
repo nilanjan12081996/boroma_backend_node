@@ -3,7 +3,14 @@ const CompanyReserveCars = require("../../models/company_reserve_cars.model");
 const Company = require("../../models/company.model");
 const VehicleInfo = require("../../models/vehicle_info.model");
 const Category = require("../../models/category.model");
+const Driver = require("../../models/driver.model");
 require("../../models/category_vehical_map.model");
+const {
+  getBookedVehicleIds,
+  getBookedDriverIds,
+  checkVehicleConflict,
+  checkDriverConflict,
+} = require("../../utils/fleetAvailability");
 
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 
@@ -26,11 +33,31 @@ const includeRelations = [
       },
     ],
   },
+  {
+    model: Driver,
+    as: "driver",
+    attributes: ["id", "driver_name", "driver_phone", "driver_email", "profile_img", "status"],
+    required: false,
+  },
 ];
 
 const parsePositiveInt = (value) => {
   const num = Number(value);
   return Number.isInteger(num) && num > 0 ? num : null;
+};
+
+const parseNullablePositiveInt = (value) => {
+  if (value === undefined) {
+    return { provided: false };
+  }
+  if (value === null || String(value).trim() === "") {
+    return { provided: true, value: null };
+  }
+  const num = parsePositiveInt(value);
+  if (!num) {
+    return { provided: true, error: true };
+  }
+  return { provided: true, value: num };
 };
 
 const normalizeTimeField = (value) => {
@@ -76,12 +103,127 @@ const sendServerError = (res, logPrefix, message, error) => {
   });
 };
 
-// 1. Create a new company reserved car entry
+// 0a. Get Available Vehicles for Fixed Booking (excludes cars booked in Fixed or On-Demand Bookings)
+exports.getAvailableTransports = async (req, res) => {
+  try {
+    const { exclude_id, min_seats, search } = req.query;
+    const excludeReserveId = exclude_id ? parsePositiveInt(exclude_id) : null;
+
+    const { allBookedVehicleIds } = await getBookedVehicleIds({ excludeReserveId });
+
+    const vehicleWhere = { status: 1 };
+    if (allBookedVehicleIds.length > 0) {
+      vehicleWhere.id = { [Op.notIn]: allBookedVehicleIds };
+    }
+    if (min_seats && Number(min_seats) > 0) {
+      vehicleWhere.no_of_seat = { [Op.gte]: Number(min_seats) };
+    }
+    if (search && String(search).trim()) {
+      vehicleWhere.vehicle_no = { [Op.like]: `%${String(search).trim()}%` };
+    }
+
+    const availableVehicles = await VehicleInfo.findAll({
+      where: vehicleWhere,
+      include: [
+        {
+          model: Category,
+          as: "categories",
+          through: { attributes: [] },
+          attributes: ["id", "category_name", "short_name", "status"],
+          required: false,
+        },
+      ],
+      order: [["no_of_seat", "ASC"]],
+    });
+
+    const formatted = availableVehicles.map((v) => {
+      const cats = v.categories || [];
+      const transCat = cats.find(
+        (c) => (c.short_name || "").toLowerCase() === "transport_type"
+      );
+      const vehicleCat = cats.find(
+        (c) =>
+          (c.short_name || "").toLowerCase() === "car_type" ||
+          (c.short_name || "").toLowerCase() === "bus_type"
+      );
+
+      return {
+        id: v.id,
+        transport_id: v.id,
+        vehicle_no: v.vehicle_no,
+        no_of_seat: v.no_of_seat,
+        status: v.status,
+        transport_type: transCat ? transCat.category_name : null,
+        vehicle_type: vehicleCat ? vehicleCat.category_name : null,
+        categories: cats,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Available transports for fixed booking fetched successfully",
+      total: formatted.length,
+      data: formatted,
+    });
+  } catch (error) {
+    return sendServerError(
+      res,
+      "Get Available Fixed Transports Error:",
+      "Failed to fetch available transports for fixed booking",
+      error
+    );
+  }
+};
+
+// 0b. Get Available Drivers for Fixed Booking (excludes drivers booked in Fixed or On-Demand Bookings)
+exports.getAvailableDrivers = async (req, res) => {
+  try {
+    const { exclude_id, search } = req.query;
+    const excludeReserveId = exclude_id ? parsePositiveInt(exclude_id) : null;
+
+    const { allBookedDriverIds } = await getBookedDriverIds({ excludeReserveId });
+
+    const filter = { status: 1 };
+    if (allBookedDriverIds.length > 0) {
+      filter.id = { [Op.notIn]: allBookedDriverIds };
+    }
+    if (search && String(search).trim()) {
+      const term = `%${String(search).trim()}%`;
+      filter[Op.or] = [
+        { driver_name: { [Op.like]: term } },
+        { driver_phone: { [Op.like]: term } },
+        { driver_email: { [Op.like]: term } },
+      ];
+    }
+
+    const drivers = await Driver.findAll({
+      where: filter,
+      attributes: { exclude: ["password", "otp", "otp_exp"] },
+      order: [["id", "DESC"]],
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Available drivers for fixed booking fetched successfully",
+      total: drivers.length,
+      data: drivers,
+    });
+  } catch (error) {
+    return sendServerError(
+      res,
+      "Get Available Fixed Drivers Error:",
+      "Failed to fetch available drivers for fixed booking",
+      error
+    );
+  }
+};
+
+// 1. Create a new company reserved car (fixed booking) entry
 exports.createCompanyReserveCar = async (req, res) => {
   try {
-    const { company_id, transport_id, close_time, status } = req.body;
-    const rawOpenningTime =
-      req.body.openning_time !== undefined ? req.body.openning_time : req.body.opening_time;
+    const { company_id, transport_id, driver_id, close_time, status } = req.body;
+    const rawOpeningTime =
+      req.body.opening_time !== undefined ? req.body.opening_time : req.body.openning_time;
 
     const companyId = parsePositiveInt(company_id);
     if (!companyId) {
@@ -99,11 +241,20 @@ exports.createCompanyReserveCar = async (req, res) => {
       });
     }
 
-    const openTimeResult = normalizeTimeField(rawOpenningTime);
+    const driverResult = parseNullablePositiveInt(driver_id);
+    if (driverResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid driver_id is required",
+      });
+    }
+    const driverId = driverResult.provided ? driverResult.value : null;
+
+    const openTimeResult = normalizeTimeField(rawOpeningTime);
     if (openTimeResult.error) {
       return res.status(400).json({
         success: false,
-        message: "Invalid openning_time format. Expected HH:MM or HH:MM:SS (24-hour)",
+        message: "Invalid opening_time format. Expected HH:MM or HH:MM:SS (24-hour)",
       });
     }
 
@@ -123,9 +274,10 @@ exports.createCompanyReserveCar = async (req, res) => {
       });
     }
 
-    const [company, vehicle] = await Promise.all([
+    const [company, vehicle, driver] = await Promise.all([
       Company.findByPk(companyId),
       VehicleInfo.findByPk(transportId),
+      driverId ? Driver.findByPk(driverId) : Promise.resolve(null),
     ]);
 
     if (!company) {
@@ -142,26 +294,43 @@ exports.createCompanyReserveCar = async (req, res) => {
       });
     }
 
-    const existing = await CompanyReserveCars.findOne({
-      where: {
-        company_id: companyId,
-        transport_id: transportId,
-      },
-    });
-
-    if (existing) {
-      return res.status(409).json({
+    if (driverId && !driver) {
+      return res.status(404).json({
         success: false,
-        message: "This vehicle is already reserved for the specified company",
-        data: existing,
+        message: `Driver with ID ${driverId} not found`,
       });
+    }
+
+    if (statusResult.value === 1) {
+      const vehicleConflict = await checkVehicleConflict(transportId, {
+        targetMode: "fixed",
+      });
+      if (vehicleConflict) {
+        return res.status(409).json({
+          success: false,
+          message: vehicleConflict.message,
+        });
+      }
+
+      if (driverId) {
+        const driverConflict = await checkDriverConflict(driverId, {
+          targetMode: "fixed",
+        });
+        if (driverConflict) {
+          return res.status(409).json({
+            success: false,
+            message: driverConflict.message,
+          });
+        }
+      }
     }
 
     const now = new Date();
     const created = await CompanyReserveCars.create({
       company_id: companyId,
       transport_id: transportId,
-      openning_time: openTimeResult.provided ? openTimeResult.value : null,
+      driver_id: driverId,
+      opening_time: openTimeResult.provided ? openTimeResult.value : null,
       close_time: closeTimeResult.provided ? closeTimeResult.value : null,
       status: statusResult.value,
       created_at: now,
@@ -174,23 +343,23 @@ exports.createCompanyReserveCar = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Company reserved car created successfully",
+      message: "Fixed booking created successfully",
       data: fullRecord,
     });
   } catch (error) {
     return sendServerError(
       res,
       "Create CompanyReserveCar Error:",
-      "Failed to create company reserved car",
+      "Failed to create fixed booking",
       error
     );
   }
 };
 
-// 2. Get all company reserved cars (supports ?company_id=&transport_id=&status=&search=)
+// 2. Get all company reserved cars (supports ?company_id=&transport_id=&driver_id=&status=&search=)
 exports.getAllCompanyReserveCars = async (req, res) => {
   try {
-    const { company_id, transport_id, status, search } = req.query;
+    const { company_id, transport_id, driver_id, status, search } = req.query;
     const where = {};
 
     if (company_id !== undefined && company_id !== "") {
@@ -213,6 +382,17 @@ exports.getAllCompanyReserveCars = async (req, res) => {
         });
       }
       where.transport_id = transportId;
+    }
+
+    if (driver_id !== undefined && driver_id !== "") {
+      const driverId = parsePositiveInt(driver_id);
+      if (!driverId) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid driver_id filter",
+        });
+      }
+      where.driver_id = driverId;
     }
 
     if (status !== undefined && status !== "") {
@@ -247,7 +427,7 @@ exports.getAllCompanyReserveCars = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Company reserved cars fetched successfully",
+      message: "Fixed bookings fetched successfully",
       total: records.length,
       data: records,
     });
@@ -255,7 +435,7 @@ exports.getAllCompanyReserveCars = async (req, res) => {
     return sendServerError(
       res,
       "Get All CompanyReserveCars Error:",
-      "Failed to fetch company reserved cars",
+      "Failed to fetch fixed bookings",
       error
     );
   }
@@ -300,7 +480,7 @@ exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Company reserved cars fetched successfully",
+      message: "Company fixed bookings fetched successfully",
       total: records.length,
       data: records,
     });
@@ -308,7 +488,7 @@ exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
     return sendServerError(
       res,
       "Get CompanyReserveCars By Company Error:",
-      "Failed to fetch company reserved cars",
+      "Failed to fetch company fixed bookings",
       error
     );
   }
@@ -332,20 +512,20 @@ exports.getCompanyReserveCarById = async (req, res) => {
     if (!record) {
       return res.status(404).json({
         success: false,
-        message: "Company reserved car not found",
+        message: "Fixed booking not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Company reserved car fetched successfully",
+      message: "Fixed booking fetched successfully",
       data: record,
     });
   } catch (error) {
     return sendServerError(
       res,
       "Get CompanyReserveCar By ID Error:",
-      "Failed to fetch company reserved car",
+      "Failed to fetch fixed booking",
       error
     );
   }
@@ -366,13 +546,13 @@ exports.updateCompanyReserveCar = async (req, res) => {
     if (!record) {
       return res.status(404).json({
         success: false,
-        message: "Company reserved car not found",
+        message: "Fixed booking not found",
       });
     }
 
-    const { company_id, transport_id, close_time, status } = req.body;
-    const rawOpenningTime =
-      req.body.openning_time !== undefined ? req.body.openning_time : req.body.opening_time;
+    const { company_id, transport_id, driver_id, close_time, status } = req.body;
+    const rawOpeningTime =
+      req.body.opening_time !== undefined ? req.body.opening_time : req.body.openning_time;
 
     let nextCompanyId = record.company_id;
     if (company_id !== undefined) {
@@ -412,11 +592,32 @@ exports.updateCompanyReserveCar = async (req, res) => {
       nextTransportId = parsedTransportId;
     }
 
-    const openTimeResult = normalizeTimeField(rawOpenningTime);
+    const driverResult = parseNullablePositiveInt(driver_id);
+    if (driverResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid driver_id is required",
+      });
+    }
+    let nextDriverId = record.driver_id;
+    if (driverResult.provided) {
+      if (driverResult.value) {
+        const driver = await Driver.findByPk(driverResult.value);
+        if (!driver) {
+          return res.status(404).json({
+            success: false,
+            message: `Driver with ID ${driverResult.value} not found`,
+          });
+        }
+      }
+      nextDriverId = driverResult.value;
+    }
+
+    const openTimeResult = normalizeTimeField(rawOpeningTime);
     if (openTimeResult.error) {
       return res.status(400).json({
         success: false,
-        message: "Invalid openning_time format. Expected HH:MM or HH:MM:SS (24-hour)",
+        message: "Invalid opening_time format. Expected HH:MM or HH:MM:SS (24-hour)",
       });
     }
 
@@ -436,25 +637,37 @@ exports.updateCompanyReserveCar = async (req, res) => {
       });
     }
 
-    const conflict = await CompanyReserveCars.findOne({
-      where: {
-        company_id: nextCompanyId,
-        transport_id: nextTransportId,
-        id: { [Op.ne]: id },
-      },
-    });
-
-    if (conflict) {
-      return res.status(409).json({
-        success: false,
-        message: "This vehicle is already reserved for the specified company",
+    if (statusResult.value === 1) {
+      const vehicleConflict = await checkVehicleConflict(nextTransportId, {
+        targetMode: "fixed",
+        excludeReserveId: id,
       });
+      if (vehicleConflict) {
+        return res.status(409).json({
+          success: false,
+          message: vehicleConflict.message,
+        });
+      }
+
+      if (nextDriverId) {
+        const driverConflict = await checkDriverConflict(nextDriverId, {
+          targetMode: "fixed",
+          excludeReserveId: id,
+        });
+        if (driverConflict) {
+          return res.status(409).json({
+            success: false,
+            message: driverConflict.message,
+          });
+        }
+      }
     }
 
     await record.update({
       company_id: nextCompanyId,
       transport_id: nextTransportId,
-      openning_time: openTimeResult.provided ? openTimeResult.value : record.openning_time,
+      driver_id: nextDriverId,
+      opening_time: openTimeResult.provided ? openTimeResult.value : record.opening_time,
       close_time: closeTimeResult.provided ? closeTimeResult.value : record.close_time,
       status: statusResult.value,
       updated_at: new Date(),
@@ -466,14 +679,14 @@ exports.updateCompanyReserveCar = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Company reserved car updated successfully",
+      message: "Fixed booking updated successfully",
       data: updatedRecord,
     });
   } catch (error) {
     return sendServerError(
       res,
       "Update CompanyReserveCar Error:",
-      "Failed to update company reserved car",
+      "Failed to update fixed booking",
       error
     );
   }
@@ -494,11 +707,38 @@ exports.toggleCompanyReserveCarStatus = async (req, res) => {
     if (!record) {
       return res.status(404).json({
         success: false,
-        message: "Company reserved car not found",
+        message: "Fixed booking not found",
       });
     }
 
     const newStatus = Number(record.status) === 1 ? 0 : 1;
+
+    if (newStatus === 1) {
+      const vehicleConflict = await checkVehicleConflict(record.transport_id, {
+        targetMode: "fixed",
+        excludeReserveId: id,
+      });
+      if (vehicleConflict) {
+        return res.status(409).json({
+          success: false,
+          message: vehicleConflict.message,
+        });
+      }
+
+      if (record.driver_id) {
+        const driverConflict = await checkDriverConflict(record.driver_id, {
+          targetMode: "fixed",
+          excludeReserveId: id,
+        });
+        if (driverConflict) {
+          return res.status(409).json({
+            success: false,
+            message: driverConflict.message,
+          });
+        }
+      }
+    }
+
     await record.update({
       status: newStatus,
       updated_at: new Date(),
@@ -506,7 +746,7 @@ exports.toggleCompanyReserveCarStatus = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Company reserved car status updated successfully",
+      message: "Fixed booking status updated successfully",
       data: {
         id: record.id,
         status: newStatus,
@@ -517,7 +757,7 @@ exports.toggleCompanyReserveCarStatus = async (req, res) => {
     return sendServerError(
       res,
       "Toggle CompanyReserveCar Status Error:",
-      "Failed to toggle company reserved car status",
+      "Failed to toggle fixed booking status",
       error
     );
   }
@@ -538,7 +778,7 @@ exports.deleteCompanyReserveCar = async (req, res) => {
     if (!record) {
       return res.status(404).json({
         success: false,
-        message: "Company reserved car not found",
+        message: "Fixed booking not found",
       });
     }
 
@@ -546,13 +786,13 @@ exports.deleteCompanyReserveCar = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Company reserved car deleted successfully",
+      message: "Fixed booking deleted successfully",
     });
   } catch (error) {
     return sendServerError(
       res,
       "Delete CompanyReserveCar Error:",
-      "Failed to delete company reserved car",
+      "Failed to delete fixed booking",
       error
     );
   }

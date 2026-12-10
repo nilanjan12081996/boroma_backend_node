@@ -2,6 +2,7 @@ const { DataTypes } = require("sequelize");
 const { sequelize } = require("../config/db");
 const Company = require("./company.model");
 const VehicleInfo = require("./vehicle_info.model");
+const Driver = require("./driver.model");
 
 // Define the CompanyReserveCars model
 const CompanyReserveCars = sequelize.define(
@@ -21,6 +22,14 @@ const CompanyReserveCars = sequelize.define(
         key: "id",
       },
     },
+    driver_id: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+      references: {
+        model: Driver,
+        key: "id",
+      },
+    },
     company_id: {
       type: DataTypes.BIGINT,
       allowNull: false,
@@ -29,7 +38,7 @@ const CompanyReserveCars = sequelize.define(
         key: "id",
       },
     },
-    openning_time: {
+    opening_time: {
       type: DataTypes.TIME,
       allowNull: true,
     },
@@ -63,6 +72,15 @@ CompanyReserveCars.belongsTo(VehicleInfo, {
 });
 VehicleInfo.hasMany(CompanyReserveCars, {
   foreignKey: "transport_id",
+  as: "companyReservations",
+});
+
+CompanyReserveCars.belongsTo(Driver, {
+  foreignKey: "driver_id",
+  as: "driver",
+});
+Driver.hasMany(CompanyReserveCars, {
+  foreignKey: "driver_id",
   as: "companyReservations",
 });
 
