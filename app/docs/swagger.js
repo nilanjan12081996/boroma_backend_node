@@ -103,6 +103,10 @@ const swaggerDocument = {
     {
       "name": "Company Reserve Cars",
       "description": "Reserve vehicles for companies with opening/closing times (Create, Read, Update, Delete, Toggle Status)"
+    },
+    {
+      "name": "Replace Car",
+      "description": "Temporarily assign replacement vehicles for fixed company reserved cars (Create, Read, Update, Delete, Toggle Status)"
     }
   ],
   "components": {
@@ -1883,6 +1887,119 @@ const swaggerDocument = {
             "type": "string",
             "nullable": true,
             "example": "21:00:00"
+          },
+          "status": {
+            "type": "integer",
+            "example": 1
+          }
+        }
+      },
+      "ReplaceCar": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "company_reserve_id": {
+            "type": "integer",
+            "example": 3
+          },
+          "transport_id": {
+            "type": "integer",
+            "example": 7
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-13"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-18"
+          },
+          "status": {
+            "type": "integer",
+            "example": 1,
+            "description": "1 = Active, 0 = Inactive"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "companyReserve": {
+            "$ref": "#/components/schemas/CompanyReserveCar"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/VehicleInfo"
+          }
+        }
+      },
+      "CreateReplaceCarPayload": {
+        "type": "object",
+        "required": [
+          "company_reserve_id",
+          "transport_id"
+        ],
+        "properties": {
+          "company_reserve_id": {
+            "type": "integer",
+            "example": 3,
+            "description": "ID of the fixed booking (company_reserve_cars.id)"
+          },
+          "transport_id": {
+            "type": "integer",
+            "example": 7,
+            "description": "ID of the replacement vehicle (vehicle_info.id)"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-13"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-18"
+          },
+          "status": {
+            "type": "integer",
+            "example": 1,
+            "description": "1 = Active, 0 = Inactive (default 1)"
+          }
+        }
+      },
+      "UpdateReplaceCarPayload": {
+        "type": "object",
+        "properties": {
+          "company_reserve_id": {
+            "type": "integer",
+            "example": 3
+          },
+          "transport_id": {
+            "type": "integer",
+            "example": 8
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-14"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-20"
           },
           "status": {
             "type": "integer",
@@ -16793,6 +16910,399 @@ const swaggerDocument = {
                 "schema": {
                   "$ref": "#/components/schemas/StandardErrorResponse"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/available-transports": {
+      "get": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Get available vehicles for replacement",
+        "description": "Returns active vehicles not booked in fixed bookings, on-demand bookings, or overlapping active replacement car records.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "company_reserve_id",
+            "in": "query",
+            "schema": { "type": "integer" }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "schema": { "type": "string", "format": "date" }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "schema": { "type": "string", "format": "date" }
+          },
+          {
+            "name": "exclude_id",
+            "in": "query",
+            "schema": { "type": "integer" }
+          },
+          {
+            "name": "min_seats",
+            "in": "query",
+            "schema": { "type": "integer" }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available replacement vehicles fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardSuccessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/create": {
+      "post": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Assign a replacement car for a fixed booking",
+        "description": "Temporarily assigns a replacement vehicle to a company_reserve_cars entry for a specified date range.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReplaceCarPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Replacement car assigned successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string", "example": "Replacement car assigned successfully" },
+                    "data": { "$ref": "#/components/schemas/ReplaceCar" }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vehicle or fixed booking conflict",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StandardErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/getAll": {
+      "get": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Get all replacement cars",
+        "description": "Fetches all replacement car records with optional filters.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          { "name": "company_reserve_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "company_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "transport_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } },
+          { "name": "active_on", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "current", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement cars fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ReplaceCar" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/reserve/{company_reserve_id}": {
+      "get": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Get replacement cars by fixed booking ID",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "company_reserve_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": { "type": "integer", "enum": [0, 1] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fixed booking replacement cars fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ReplaceCar" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/company/{company_id}": {
+      "get": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Get replacement cars by company ID",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": { "type": "integer", "enum": [0, 1] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company replacement cars fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ReplaceCar" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/get/{id}": {
+      "get": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Get replacement car by ID",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement car fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/ReplaceCar" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/update/{id}": {
+      "put": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Update replacement car",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReplaceCarPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replacement car updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/ReplaceCar" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/toggle-status/{id}": {
+      "patch": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Toggle replacement car status",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement car status updated successfully",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/replace-car/delete/{id}": {
+      "delete": {
+        "tags": [
+          "Replace Car"
+        ],
+        "summary": "Delete replacement car",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement car deleted successfully",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" }
               }
             }
           }

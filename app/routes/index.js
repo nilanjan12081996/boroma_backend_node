@@ -24,6 +24,7 @@ const BookingAssignTransportRoutes = require('./booking_assign_transport/booking
 const BookingPassangerListRoutes = require('./booking_passanger_list/booking_passanger_list.routes')
 const DriverAssignRoutes = require('./driver_assign/driver_assign.routes')
 const CompanyReserveCarsRoutes = require('./company_reserve_cars/company_reserve_cars.routes')
+const ReplaceCarRoutes = require('./replace_car/replace_car.routes')
 
 router.use('/category', CategoryRoutes)
 
@@ -83,5 +84,8 @@ router.use('/driver-assign', DriverAssignRoutes)
 
 router.use('/company-reserve-cars', CompanyReserveCarsRoutes)
 router.use('/company-reserve-car', CompanyReserveCarsRoutes)
+
+router.use('/replace-car', ReplaceCarRoutes)
+router.use('/replace-cars', ReplaceCarRoutes)
 
 module.exports = router

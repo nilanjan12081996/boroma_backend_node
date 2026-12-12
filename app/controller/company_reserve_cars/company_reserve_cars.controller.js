@@ -1,5 +1,6 @@
 const { Op } = require("sequelize");
 const CompanyReserveCars = require("../../models/company_reserve_cars.model");
+const ReplaceCar = require("../../models/replace_car.model");
 const Company = require("../../models/company.model");
 const VehicleInfo = require("../../models/vehicle_info.model");
 const Category = require("../../models/category.model");
@@ -38,6 +39,26 @@ const includeRelations = [
     as: "driver",
     attributes: ["id", "driver_name", "driver_phone", "driver_email", "profile_img", "status"],
     required: false,
+  },
+  {
+    model: ReplaceCar,
+    as: "replaceCars",
+    required: false,
+    include: [
+      {
+        model: VehicleInfo,
+        as: "vehicle",
+        attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+        include: [
+          {
+            model: Category,
+            as: "categories",
+            through: { attributes: [] },
+            required: false,
+          },
+        ],
+      },
+    ],
   },
 ];
 

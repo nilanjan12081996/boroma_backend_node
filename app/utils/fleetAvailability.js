@@ -3,13 +3,59 @@ const BookingDetails = require("../models/booking_details.model");
 const BookingAssignTransport = require("../models/booking_assign_transport.model");
 const DriverAssign = require("../models/driver_assign.model");
 const CompanyReserveCars = require("../models/company_reserve_cars.model");
+const ReplaceCar = require("../models/replace_car.model");
+
+const getTodayDateOnly = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const buildReplaceCarOverlapWhere = ({ startDate = null, endDate = null } = {}) => {
+  const today = getTodayDateOnly();
+  const clauses = [];
+
+  if (startDate && endDate) {
+    clauses.push({
+      [Op.or]: [{ start_date: null }, { start_date: { [Op.lte]: endDate } }],
+    });
+    clauses.push({
+      [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: startDate } }],
+    });
+  } else if (startDate) {
+    clauses.push({
+      [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: startDate } }],
+    });
+  } else if (endDate) {
+    clauses.push({
+      [Op.or]: [{ start_date: null }, { start_date: { [Op.lte]: endDate } }],
+    });
+    clauses.push({
+      [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: today } }],
+    });
+  } else {
+    clauses.push({
+      [Op.or]: [{ start_date: null }, { start_date: { [Op.lte]: today } }],
+    });
+    clauses.push({
+      [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: today } }],
+    });
+  }
+
+  return clauses;
+};
 
 /**
- * Fetch vehicle IDs currently booked in On-Demand Bookings and Fixed Bookings.
+ * Fetch vehicle IDs currently booked in On-Demand Bookings, Fixed Bookings, and active Replacement Cars.
  */
 const getBookedVehicleIds = async ({
   excludeBookingId = null,
   excludeReserveId = null,
+  excludeReplaceCarId = null,
+  startDate = null,
+  endDate = null,
   transaction = null,
 } = {}) => {
   const demandWhere = {
@@ -28,7 +74,16 @@ const getBookedVehicleIds = async ({
     fixedWhere.id = { [Op.ne]: Number(excludeReserveId) };
   }
 
-  const [demandRows, fixedRows] = await Promise.all([
+  const replaceWhere = {
+    transport_id: { [Op.gt]: 0 },
+    status: 1,
+    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
+  };
+  if (excludeReplaceCarId) {
+    replaceWhere.id = { [Op.ne]: Number(excludeReplaceCarId) };
+  }
+
+  const [demandRows, fixedRows, replaceRows] = await Promise.all([
     BookingAssignTransport.findAll({
       attributes: ["transport_id", "booking_id"],
       where: demandWhere,
@@ -50,6 +105,12 @@ const getBookedVehicleIds = async ({
       raw: true,
       transaction,
     }),
+    ReplaceCar.findAll({
+      attributes: ["transport_id", "id"],
+      where: replaceWhere,
+      raw: true,
+      transaction,
+    }),
   ]);
 
   const demandVehicleIds = [
@@ -58,11 +119,17 @@ const getBookedVehicleIds = async ({
   const fixedVehicleIds = [
     ...new Set(fixedRows.map((r) => Number(r.transport_id)).filter((id) => id > 0)),
   ];
-  const allBookedVehicleIds = [...new Set([...demandVehicleIds, ...fixedVehicleIds])];
+  const replaceVehicleIds = [
+    ...new Set(replaceRows.map((r) => Number(r.transport_id)).filter((id) => id > 0)),
+  ];
+  const allBookedVehicleIds = [
+    ...new Set([...demandVehicleIds, ...fixedVehicleIds, ...replaceVehicleIds]),
+  ];
 
   return {
     demandVehicleIds,
     fixedVehicleIds,
+    replaceVehicleIds,
     allBookedVehicleIds,
   };
 };
@@ -139,15 +206,18 @@ const getBookedDriverIds = async ({
 };
 
 /**
- * Check if a vehicle is already booked in Fixed Booking or On-Demand Booking.
+ * Check if a vehicle is already booked in Fixed Booking, On-Demand Booking, or active Replacement Car.
  * Returns null if available, or an object { conflictSource, message }.
  */
 const checkVehicleConflict = async (
   transportId,
   {
-    targetMode = "demand", // "demand" | "fixed"
+    targetMode = "demand", // "demand" | "fixed" | "replace"
     excludeBookingId = null,
     excludeReserveId = null,
+    excludeReplaceCarId = null,
+    startDate = null,
+    endDate = null,
     transaction = null,
   } = {}
 ) => {
@@ -165,12 +235,15 @@ const checkVehicleConflict = async (
   });
 
   if (fixedBooking) {
+    let message = "This vehicle is already reserved in another active fixed booking";
+    if (targetMode === "demand") {
+      message = "This vehicle is already booked in a fixed booking and cannot be used for on-demand booking";
+    } else if (targetMode === "replace") {
+      message = "This vehicle is already reserved in an active fixed booking and cannot be used as a replacement car";
+    }
     return {
       conflictSource: "fixed",
-      message:
-        targetMode === "demand"
-          ? "This vehicle is already booked in a fixed booking and cannot be used for on-demand booking"
-          : "This vehicle is already reserved in another active fixed booking",
+      message,
     };
   }
 
@@ -194,12 +267,44 @@ const checkVehicleConflict = async (
   });
 
   if (demandBooking) {
+    let message = "This vehicle is already allotted to another active on-demand booking";
+    if (targetMode === "fixed") {
+      message = "This vehicle is already booked in an on-demand booking and cannot be used for fixed booking";
+    } else if (targetMode === "replace") {
+      message = "This vehicle is already booked in an active on-demand booking and cannot be used as a replacement car";
+    }
     return {
       conflictSource: "demand",
-      message:
-        targetMode === "fixed"
-          ? "This vehicle is already booked in an on-demand booking and cannot be used for fixed booking"
-          : "This vehicle is already allotted to another active on-demand booking",
+      message,
+    };
+  }
+
+  const replaceWhere = {
+    transport_id: numericId,
+    status: 1,
+    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
+  };
+  if (excludeReplaceCarId) {
+    replaceWhere.id = { [Op.ne]: Number(excludeReplaceCarId) };
+  }
+
+  const activeReplacement = await ReplaceCar.findOne({
+    where: replaceWhere,
+    transaction,
+  });
+
+  if (activeReplacement) {
+    let message = "This vehicle is currently assigned as an active replacement car";
+    if (targetMode === "replace") {
+      message = "This vehicle is already assigned as a replacement car during the selected date range";
+    } else if (targetMode === "fixed") {
+      message = "This vehicle is currently assigned as a replacement car and cannot be used for fixed booking";
+    } else if (targetMode === "demand") {
+      message = "This vehicle is currently assigned as a replacement car and cannot be used for on-demand booking";
+    }
+    return {
+      conflictSource: "replace",
+      message,
     };
   }
 
@@ -279,6 +384,8 @@ const checkDriverConflict = async (
 };
 
 module.exports = {
+  getTodayDateOnly,
+  buildReplaceCarOverlapWhere,
   getBookedVehicleIds,
   getBookedDriverIds,
   checkVehicleConflict,
