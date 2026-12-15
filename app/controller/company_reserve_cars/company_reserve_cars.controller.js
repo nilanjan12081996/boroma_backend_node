@@ -10,13 +10,16 @@ require("../../models/category_vehical_map.model");
 const {
   deactivateExpiredReplaceDrivers,
   resolveEffectiveDriver,
+  getTodayDateOnly,
   getBookedVehicleIds,
   getBookedDriverIds,
   checkVehicleConflict,
   checkDriverConflict,
+  deactivateExpiredCompanyReserves,
 } = require("../../utils/fleetAvailability");
 
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 const includeRelations = [
   {
@@ -128,6 +131,68 @@ const normalizeTimeField = (value) => {
   return { provided: true, value: `${hours}:${minutes}:${seconds}` };
 };
 
+const normalizeDateField = (value) => {
+  if (value === undefined) {
+    return { provided: false };
+  }
+  if (value === null || String(value).trim() === "") {
+    return { provided: true, value: null };
+  }
+
+  const trimmed = String(value).trim();
+  if (!DATE_REGEX.test(trimmed)) {
+    return { provided: true, error: true };
+  }
+
+  const [year, month, day] = trimmed.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() + 1 !== month ||
+    parsed.getUTCDate() !== day
+  ) {
+    return { provided: true, error: true };
+  }
+
+  return { provided: true, value: trimmed };
+};
+
+const parseQueryDateRange = (query = {}) => {
+  const startDateResult = normalizeDateField(query.start_date);
+  if (startDateResult.error) {
+    return { error: "Invalid start_date format. Expected YYYY-MM-DD" };
+  }
+
+  const endDateResult = normalizeDateField(query.end_date);
+  if (endDateResult.error) {
+    return { error: "Invalid end_date format. Expected YYYY-MM-DD" };
+  }
+
+  const startDate = startDateResult.provided ? startDateResult.value : null;
+  const endDate = endDateResult.provided ? endDateResult.value : null;
+
+  if (startDate && endDate && endDate < startDate) {
+    return { error: "end_date cannot be earlier than start_date" };
+  }
+
+  return { startDate, endDate };
+};
+
+const resolveActiveDateFilter = (query = {}) => {
+  const { active_on, current } = query;
+  if (active_on !== undefined && active_on !== "") {
+    const activeOnResult = normalizeDateField(active_on);
+    if (activeOnResult.error || !activeOnResult.value) {
+      return { error: "Invalid active_on date filter. Expected YYYY-MM-DD" };
+    }
+    return { filterDate: activeOnResult.value };
+  }
+  if (String(current).toLowerCase() === "true") {
+    return { filterDate: getTodayDateOnly() };
+  }
+  return { filterDate: null };
+};
+
 const normalizeStatus = (value, defaultValue = 1) => {
   if (value === undefined) {
     return { provided: false, value: defaultValue };
@@ -157,7 +222,21 @@ exports.getAvailableTransports = async (req, res) => {
     const { exclude_id, min_seats, search } = req.query;
     const excludeReserveId = exclude_id ? parsePositiveInt(exclude_id) : null;
 
-    const { allBookedVehicleIds } = await getBookedVehicleIds({ excludeReserveId });
+    const dateRange = parseQueryDateRange(req.query);
+    if (dateRange.error) {
+      return res.status(400).json({
+        success: false,
+        message: dateRange.error,
+      });
+    }
+
+    const { startDate, endDate } = dateRange;
+    const { allBookedVehicleIds } = await getBookedVehicleIds({
+      excludeReserveId,
+      startDate,
+      endDate,
+      includeUpcomingFixed: !startDate && !endDate,
+    });
 
     const vehicleWhere = { status: 1 };
     if (allBookedVehicleIds.length > 0) {
@@ -230,7 +309,21 @@ exports.getAvailableDrivers = async (req, res) => {
     const { exclude_id, search } = req.query;
     const excludeReserveId = exclude_id ? parsePositiveInt(exclude_id) : null;
 
-    const { allBookedDriverIds } = await getBookedDriverIds({ excludeReserveId });
+    const dateRange = parseQueryDateRange(req.query);
+    if (dateRange.error) {
+      return res.status(400).json({
+        success: false,
+        message: dateRange.error,
+      });
+    }
+
+    const { startDate, endDate } = dateRange;
+    const { allBookedDriverIds } = await getBookedDriverIds({
+      excludeReserveId,
+      startDate,
+      endDate,
+      includeUpcomingFixed: !startDate && !endDate,
+    });
 
     const filter = { status: 1 };
     if (allBookedDriverIds.length > 0) {
@@ -270,7 +363,15 @@ exports.getAvailableDrivers = async (req, res) => {
 // 1. Create a new company reserved car (fixed booking) entry
 exports.createCompanyReserveCar = async (req, res) => {
   try {
-    const { company_id, transport_id, driver_id, close_time, status } = req.body;
+    const {
+      company_id,
+      transport_id,
+      driver_id,
+      close_time,
+      start_date,
+      end_date,
+      status,
+    } = req.body;
     const rawOpeningTime =
       req.body.opening_time !== undefined ? req.body.opening_time : req.body.openning_time;
 
@@ -315,11 +416,44 @@ exports.createCompanyReserveCar = async (req, res) => {
       });
     }
 
+    const startDateResult = normalizeDateField(start_date);
+    if (startDateResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid start_date format. Expected YYYY-MM-DD",
+      });
+    }
+
+    const endDateResult = normalizeDateField(end_date);
+    if (endDateResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid end_date format. Expected YYYY-MM-DD",
+      });
+    }
+
+    const startDate = startDateResult.provided ? startDateResult.value : null;
+    const endDate = endDateResult.provided ? endDateResult.value : null;
+
+    if (startDate && endDate && endDate < startDate) {
+      return res.status(400).json({
+        success: false,
+        message: "end_date cannot be earlier than start_date",
+      });
+    }
+
     const statusResult = normalizeStatus(status, 1);
     if (statusResult.error) {
       return res.status(400).json({
         success: false,
         message: "Invalid status. Expected 1 (active) or 0 (inactive)",
+      });
+    }
+
+    if (statusResult.value === 1 && endDate && endDate < getTodayDateOnly()) {
+      return res.status(400).json({
+        success: false,
+        message: "end_date cannot be in the past for an active fixed booking",
       });
     }
 
@@ -353,6 +487,8 @@ exports.createCompanyReserveCar = async (req, res) => {
     if (statusResult.value === 1) {
       const vehicleConflict = await checkVehicleConflict(transportId, {
         targetMode: "fixed",
+        startDate,
+        endDate,
       });
       if (vehicleConflict) {
         return res.status(409).json({
@@ -364,6 +500,8 @@ exports.createCompanyReserveCar = async (req, res) => {
       if (driverId) {
         const driverConflict = await checkDriverConflict(driverId, {
           targetMode: "fixed",
+          startDate,
+          endDate,
         });
         if (driverConflict) {
           return res.status(409).json({
@@ -381,6 +519,8 @@ exports.createCompanyReserveCar = async (req, res) => {
       driver_id: driverId,
       opening_time: openTimeResult.provided ? openTimeResult.value : null,
       close_time: closeTimeResult.provided ? closeTimeResult.value : null,
+      start_date: startDate,
+      end_date: endDate,
       status: statusResult.value,
       created_at: now,
       updated_at: now,
@@ -405,10 +545,12 @@ exports.createCompanyReserveCar = async (req, res) => {
   }
 };
 
-// 2. Get all company reserved cars (supports ?company_id=&transport_id=&driver_id=&status=&search=)
+// 2. Get all company reserved cars (supports ?company_id=&transport_id=&driver_id=&status=&active_on=&current=&search=)
 exports.getAllCompanyReserveCars = async (req, res) => {
   try {
     await deactivateExpiredReplaceDrivers();
+    await deactivateExpiredCompanyReserves();
+
     const { company_id, transport_id, driver_id, status, search } = req.query;
     const where = {};
 
@@ -456,6 +598,20 @@ exports.getAllCompanyReserveCars = async (req, res) => {
       where.status = statusResult.value;
     }
 
+    const activeDateFilter = resolveActiveDateFilter(req.query);
+    if (activeDateFilter.error) {
+      return res.status(400).json({
+        success: false,
+        message: activeDateFilter.error,
+      });
+    }
+    if (activeDateFilter.filterDate) {
+      where[Op.and] = [
+        { [Op.or]: [{ start_date: null }, { start_date: { [Op.lte]: activeDateFilter.filterDate } }] },
+        { [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: activeDateFilter.filterDate } }] },
+      ];
+    }
+
     const includes = includeRelations.map((inc) => {
       if (inc.as === "vehicle" && search && String(search).trim()) {
         return {
@@ -497,6 +653,8 @@ exports.getAllCompanyReserveCars = async (req, res) => {
 exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
   try {
     await deactivateExpiredReplaceDrivers();
+    await deactivateExpiredCompanyReserves();
+
     const companyId = parsePositiveInt(req.params.company_id);
     if (!companyId) {
       return res.status(400).json({
@@ -523,6 +681,20 @@ exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
         });
       }
       where.status = statusResult.value;
+    }
+
+    const activeDateFilter = resolveActiveDateFilter(req.query);
+    if (activeDateFilter.error) {
+      return res.status(400).json({
+        success: false,
+        message: activeDateFilter.error,
+      });
+    }
+    if (activeDateFilter.filterDate) {
+      where[Op.and] = [
+        { [Op.or]: [{ start_date: null }, { start_date: { [Op.lte]: activeDateFilter.filterDate } }] },
+        { [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: activeDateFilter.filterDate } }] },
+      ];
     }
 
     const records = await CompanyReserveCars.findAll({
@@ -553,6 +725,8 @@ exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
 exports.getCompanyReserveCarById = async (req, res) => {
   try {
     await deactivateExpiredReplaceDrivers();
+    await deactivateExpiredCompanyReserves();
+
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({
@@ -590,6 +764,8 @@ exports.getCompanyReserveCarById = async (req, res) => {
 // 5. Update company reserved car by ID
 exports.updateCompanyReserveCar = async (req, res) => {
   try {
+    await deactivateExpiredCompanyReserves();
+
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({
@@ -606,7 +782,15 @@ exports.updateCompanyReserveCar = async (req, res) => {
       });
     }
 
-    const { company_id, transport_id, driver_id, close_time, status } = req.body;
+    const {
+      company_id,
+      transport_id,
+      driver_id,
+      close_time,
+      start_date,
+      end_date,
+      status,
+    } = req.body;
     const rawOpeningTime =
       req.body.opening_time !== undefined ? req.body.opening_time : req.body.openning_time;
 
@@ -685,6 +869,32 @@ exports.updateCompanyReserveCar = async (req, res) => {
       });
     }
 
+    const startDateResult = normalizeDateField(start_date);
+    if (startDateResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid start_date format. Expected YYYY-MM-DD",
+      });
+    }
+
+    const endDateResult = normalizeDateField(end_date);
+    if (endDateResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid end_date format. Expected YYYY-MM-DD",
+      });
+    }
+
+    const nextStartDate = startDateResult.provided ? startDateResult.value : record.start_date;
+    const nextEndDate = endDateResult.provided ? endDateResult.value : record.end_date;
+
+    if (nextStartDate && nextEndDate && nextEndDate < nextStartDate) {
+      return res.status(400).json({
+        success: false,
+        message: "end_date cannot be earlier than start_date",
+      });
+    }
+
     const statusResult = normalizeStatus(status, record.status);
     if (statusResult.error) {
       return res.status(400).json({
@@ -693,10 +903,19 @@ exports.updateCompanyReserveCar = async (req, res) => {
       });
     }
 
+    if (statusResult.value === 1 && nextEndDate && nextEndDate < getTodayDateOnly()) {
+      return res.status(400).json({
+        success: false,
+        message: "end_date cannot be in the past for an active fixed booking",
+      });
+    }
+
     if (statusResult.value === 1) {
       const vehicleConflict = await checkVehicleConflict(nextTransportId, {
         targetMode: "fixed",
         excludeReserveId: id,
+        startDate: nextStartDate,
+        endDate: nextEndDate,
       });
       if (vehicleConflict) {
         return res.status(409).json({
@@ -709,6 +928,8 @@ exports.updateCompanyReserveCar = async (req, res) => {
         const driverConflict = await checkDriverConflict(nextDriverId, {
           targetMode: "fixed",
           excludeReserveId: id,
+          startDate: nextStartDate,
+          endDate: nextEndDate,
         });
         if (driverConflict) {
           return res.status(409).json({
@@ -725,6 +946,8 @@ exports.updateCompanyReserveCar = async (req, res) => {
       driver_id: nextDriverId,
       opening_time: openTimeResult.provided ? openTimeResult.value : record.opening_time,
       close_time: closeTimeResult.provided ? closeTimeResult.value : record.close_time,
+      start_date: nextStartDate,
+      end_date: nextEndDate,
       status: statusResult.value,
       updated_at: new Date(),
     });
@@ -751,6 +974,8 @@ exports.updateCompanyReserveCar = async (req, res) => {
 // 6. Toggle status (Active 1 <-> Inactive 0)
 exports.toggleCompanyReserveCarStatus = async (req, res) => {
   try {
+    await deactivateExpiredCompanyReserves();
+
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({
@@ -770,9 +995,19 @@ exports.toggleCompanyReserveCarStatus = async (req, res) => {
     const newStatus = Number(record.status) === 1 ? 0 : 1;
 
     if (newStatus === 1) {
+      if (record.end_date && record.end_date < getTodayDateOnly()) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Cannot activate a fixed booking whose end_date has already passed. Please update end_date first.",
+        });
+      }
+
       const vehicleConflict = await checkVehicleConflict(record.transport_id, {
         targetMode: "fixed",
         excludeReserveId: id,
+        startDate: record.start_date,
+        endDate: record.end_date,
       });
       if (vehicleConflict) {
         return res.status(409).json({
@@ -785,6 +1020,8 @@ exports.toggleCompanyReserveCarStatus = async (req, res) => {
         const driverConflict = await checkDriverConflict(record.driver_id, {
           targetMode: "fixed",
           excludeReserveId: id,
+          startDate: record.start_date,
+          endDate: record.end_date,
         });
         if (driverConflict) {
           return res.status(409).json({

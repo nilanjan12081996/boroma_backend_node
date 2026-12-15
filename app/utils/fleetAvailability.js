@@ -7,14 +7,21 @@ const ReplaceCar = require("../models/replace_car.model");
 const ReplaceDriver = require("../models/replace_driver.model");
 
 const getTodayDateOnly = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${map.year}-${map.month}-${map.day}`;
 };
 
-const buildReplaceCarOverlapWhere = ({ startDate = null, endDate = null } = {}) => {
+const buildDateRangeOverlapWhere = ({
+  startDate = null,
+  endDate = null,
+  includeUpcoming = false,
+} = {}) => {
   const today = getTodayDateOnly();
   const clauses = [];
 
@@ -36,6 +43,11 @@ const buildReplaceCarOverlapWhere = ({ startDate = null, endDate = null } = {}) 
     clauses.push({
       [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: today } }],
     });
+  } else if (includeUpcoming) {
+    // Open-ended reservation starting now ([today, infinity)) conflicts with any active or upcoming reservation
+    clauses.push({
+      [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: today } }],
+    });
   } else {
     clauses.push({
       [Op.or]: [{ start_date: null }, { start_date: { [Op.lte]: today } }],
@@ -48,6 +60,53 @@ const buildReplaceCarOverlapWhere = ({ startDate = null, endDate = null } = {}) 
   return clauses;
 };
 
+const buildReplaceCarOverlapWhere = buildDateRangeOverlapWhere;
+
+/**
+ * Automatically deactivate fixed bookings whose end_date has passed (end_date < today),
+ * along with any active replacement car records linked to those expired bookings.
+ */
+const deactivateExpiredCompanyReserves = async ({ transaction = null } = {}) => {
+  const today = getTodayDateOnly();
+  const expiredRows = await CompanyReserveCars.findAll({
+    attributes: ["id"],
+    where: {
+      status: 1,
+      end_date: {
+        [Op.ne]: null,
+        [Op.lt]: today,
+      },
+    },
+    raw: true,
+    transaction,
+  });
+
+  if (expiredRows.length === 0) {
+    return { expiredCount: 0, expiredIds: [] };
+  }
+
+  const expiredIds = expiredRows.map((row) => row.id);
+  const now = new Date();
+
+  await CompanyReserveCars.update(
+    { status: 0, updated_at: now },
+    {
+      where: { id: { [Op.in]: expiredIds }, status: 1 },
+      transaction,
+    }
+  );
+
+  await ReplaceCar.update(
+    { status: 0, updated_at: now },
+    {
+      where: { company_reserve_id: { [Op.in]: expiredIds }, status: 1 },
+      transaction,
+    }
+  );
+
+  return { expiredCount: expiredIds.length, expiredIds };
+};
+
 /**
  * Fetch vehicle IDs currently booked in On-Demand Bookings, Fixed Bookings, and active Replacement Cars.
  */
@@ -57,8 +116,11 @@ const getBookedVehicleIds = async ({
   excludeReplaceCarId = null,
   startDate = null,
   endDate = null,
+  includeUpcomingFixed = false,
   transaction = null,
 } = {}) => {
+  await deactivateExpiredCompanyReserves({ transaction });
+
   const demandWhere = {
     transport_id: { [Op.gt]: 0 },
     status: 1,
@@ -70,6 +132,11 @@ const getBookedVehicleIds = async ({
   const fixedWhere = {
     transport_id: { [Op.gt]: 0 },
     status: 1,
+    [Op.and]: buildDateRangeOverlapWhere({
+      startDate,
+      endDate,
+      includeUpcoming: includeUpcomingFixed,
+    }),
   };
   if (excludeReserveId) {
     fixedWhere.id = { [Op.ne]: Number(excludeReserveId) };
@@ -78,7 +145,11 @@ const getBookedVehicleIds = async ({
   const replaceWhere = {
     transport_id: { [Op.gt]: 0 },
     status: 1,
-    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
+    [Op.and]: buildDateRangeOverlapWhere({
+      startDate,
+      endDate,
+      includeUpcoming: includeUpcomingFixed,
+    }),
   };
   if (excludeReplaceCarId) {
     replaceWhere.id = { [Op.ne]: Number(excludeReplaceCarId) };
@@ -198,8 +269,13 @@ const getBookedDriverIds = async ({
   excludeReplaceDriverId = null,
   startDate = null,
   endDate = null,
+  startDate = null,
+  endDate = null,
+  includeUpcomingFixed = false,
   transaction = null,
 } = {}) => {
+  await deactivateExpiredCompanyReserves({ transaction });
+
   const demandWhere = {
     driver_id: { [Op.gt]: 0 },
     status: 1,
@@ -217,6 +293,11 @@ const getBookedDriverIds = async ({
   const fixedWhere = {
     driver_id: { [Op.gt]: 0 },
     status: 1,
+    [Op.and]: buildDateRangeOverlapWhere({
+      startDate,
+      endDate,
+      includeUpcoming: includeUpcomingFixed,
+    }),
   };
   if (excludeReserveId) {
     fixedWhere.id = { [Op.ne]: Number(excludeReserveId) };
@@ -301,7 +382,15 @@ const checkVehicleConflict = async (
   const numericId = Number(transportId);
   if (!Number.isInteger(numericId) || numericId <= 0) return null;
 
-  const fixedWhere = { transport_id: numericId, status: 1 };
+  await deactivateExpiredCompanyReserves({ transaction });
+
+  const includeUpcoming = targetMode === "fixed" && !startDate && !endDate;
+
+  const fixedWhere = {
+    transport_id: numericId,
+    status: 1,
+    [Op.and]: buildDateRangeOverlapWhere({ startDate, endDate, includeUpcoming }),
+  };
   if (excludeReserveId) {
     fixedWhere.id = { [Op.ne]: Number(excludeReserveId) };
   }
@@ -359,7 +448,7 @@ const checkVehicleConflict = async (
   const replaceWhere = {
     transport_id: numericId,
     status: 1,
-    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
+    [Op.and]: buildDateRangeOverlapWhere({ startDate, endDate, includeUpcoming }),
   };
   if (excludeReplaceCarId) {
     replaceWhere.id = { [Op.ne]: Number(excludeReplaceCarId) };
@@ -408,7 +497,15 @@ const checkDriverConflict = async (
   const numericId = Number(driverId);
   if (!Number.isInteger(numericId) || numericId <= 0) return null;
 
-  const fixedWhere = { driver_id: numericId, status: 1 };
+  await deactivateExpiredCompanyReserves({ transaction });
+
+  const includeUpcoming = targetMode === "fixed" && !startDate && !endDate;
+
+  const fixedWhere = {
+    driver_id: numericId,
+    status: 1,
+    [Op.and]: buildDateRangeOverlapWhere({ startDate, endDate, includeUpcoming }),
+  };
   if (excludeReserveId) {
     fixedWhere.id = { [Op.ne]: Number(excludeReserveId) };
   }
@@ -500,9 +597,11 @@ const checkDriverConflict = async (
 
 module.exports = {
   getTodayDateOnly,
+  buildDateRangeOverlapWhere,
   buildReplaceCarOverlapWhere,
   deactivateExpiredReplaceDrivers,
   resolveEffectiveDriver,
+  deactivateExpiredCompanyReserves,
   getBookedVehicleIds,
   getBookedDriverIds,
   checkVehicleConflict,

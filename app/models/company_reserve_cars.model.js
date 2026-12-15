@@ -46,6 +46,14 @@ const CompanyReserveCars = sequelize.define(
       type: DataTypes.TIME,
       allowNull: true,
     },
+    start_date: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
+    end_date: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
     status: {
       type: DataTypes.TINYINT,
       defaultValue: 1, // 1 = active, 0 = inactive

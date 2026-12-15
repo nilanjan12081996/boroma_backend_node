@@ -11,6 +11,7 @@ const {
   buildReplaceCarOverlapWhere,
   getBookedVehicleIds,
   checkVehicleConflict,
+  deactivateExpiredCompanyReserves,
 } = require("../../utils/fleetAvailability");
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -115,10 +116,15 @@ const validateReplacementActivation = async ({
   endDate,
   excludeReplaceCarId = null,
 }) => {
-  if (Number(companyReserve.status) !== 1) {
+  await deactivateExpiredCompanyReserves();
+
+  if (
+    Number(companyReserve.status) !== 1 ||
+    (companyReserve.end_date && companyReserve.end_date < getTodayDateOnly())
+  ) {
     return {
       statusCode: 400,
-      message: "Cannot assign a replacement car to an inactive fixed booking",
+      message: "Cannot assign a replacement car to an inactive or expired fixed booking",
     };
   }
 

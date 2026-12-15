@@ -7,13 +7,19 @@ const {
 const {
   deactivateExpiredReplaceDrivers
 } = require("../utils/fleetAvailability");
+const { expireEndedCompanyReserves
+} = require("../jobs/companyReserveExpiry.job");
 
 // Runs at 12:00 AM and 12:00 PM every day (IST)
 const registerCronJobs = () => {
   const expression = "0 */12 * * *";
+  const reserveExpiryExpression = "0 0 * * *";
 
   if (!cron.validate(expression)) {
     throw new Error(`Invalid cron expression: ${expression}`);
+  }
+  if (!cron.validate(reserveExpiryExpression)) {
+    throw new Error(`Invalid cron expression: ${reserveExpiryExpression}`);
   }
 
   cron.schedule(
@@ -37,8 +43,38 @@ const registerCronJobs = () => {
     }
   );
 
+  // Runs at 12:00 AM IST every day to remove expired company_reserve_cars bookings
+  cron.schedule(
+    reserveExpiryExpression,
+    async () => {
+      try {
+        console.log("[CronScheduler] Company reserve expiry job started");
+
+        await expireEndedCompanyReserves();
+
+        console.log("[CronScheduler] Company reserve expiry job completed");
+      } catch (err) {
+        console.error(
+          "[CronScheduler] Company reserve expiry job error:",
+          err.message
+        );
+      }
+    },
+    {
+      timezone: "Asia/Kolkata"
+    }
+  );
+
+  // Clean up any already-expired fixed bookings right on server startup
+  expireEndedCompanyReserves().catch((err) => {
+    console.error(
+      "[CronScheduler] Startup company reserve expiry check error:",
+      err.message
+    );
+  });
+
   console.log(
-    "[CronScheduler] Document Expiry Alert job registered successfully."
+    "[CronScheduler] Document Expiry Alert & Company Reserve Expiry jobs registered successfully."
   );
 
   // Runs daily at 12:00 AM (IST) to automatically deactivate expired driver replacements

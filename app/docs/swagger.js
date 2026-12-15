@@ -1810,6 +1810,20 @@ const swaggerDocument = {
             "example": "20:00:00",
             "description": "Closing time in HH:MM:SS format"
           },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-15",
+            "description": "Optional reservation start date (YYYY-MM-DD)"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-01-01",
+            "description": "Optional reservation end date (YYYY-MM-DD). Auto-deactivated after end_date passes"
+          },
           "status": {
             "type": "integer",
             "example": 1,
@@ -1860,6 +1874,20 @@ const swaggerDocument = {
             "example": "20:00:00",
             "description": "Closing time (HH:MM or HH:MM:SS)"
           },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-15",
+            "description": "Optional reservation start date (YYYY-MM-DD). Stored as null if omitted"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-01-01",
+            "description": "Optional reservation end date (YYYY-MM-DD). Stored as null if omitted"
+          },
           "status": {
             "type": "integer",
             "example": 1,
@@ -1887,6 +1915,18 @@ const swaggerDocument = {
             "type": "string",
             "nullable": true,
             "example": "21:00:00"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-15"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-01-01"
           },
           "status": {
             "type": "integer",
@@ -16506,6 +16546,23 @@ const swaggerDocument = {
               "enum": [0, 1]
             },
             "description": "Filter by status (1 = Active, 0 = Inactive)"
+          },
+          {
+            "name": "active_on",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter reservations active on a specific date (YYYY-MM-DD)"
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "When true, return reservations active today"
           },
           {
             "name": "search",
