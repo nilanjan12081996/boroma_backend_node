@@ -4,6 +4,7 @@ const BookingAssignTransport = require("../models/booking_assign_transport.model
 const DriverAssign = require("../models/driver_assign.model");
 const CompanyReserveCars = require("../models/company_reserve_cars.model");
 const ReplaceCar = require("../models/replace_car.model");
+const ReplaceDriver = require("../models/replace_driver.model");
 
 const getTodayDateOnly = () => {
   const now = new Date();
@@ -135,13 +136,68 @@ const getBookedVehicleIds = async ({
 };
 
 /**
- * Fetch driver IDs currently booked in On-Demand Bookings and Fixed Bookings.
+ * Automatically deactivate any active ReplaceDriver records whose end_date has passed (< today).
+ * Once deactivated, the original fixed booking driver becomes the active driver again.
+ */
+const deactivateExpiredReplaceDrivers = async ({ transaction = null } = {}) => {
+  const today = getTodayDateOnly();
+  const [updatedCount] = await ReplaceDriver.update(
+    {
+      status: 0,
+      updated_at: new Date(),
+    },
+    {
+      where: {
+        status: 1,
+        end_date: {
+          [Op.ne]: null,
+          [Op.lt]: today,
+        },
+      },
+      transaction,
+    }
+  );
+  return updatedCount;
+};
+
+/**
+ * Resolve the effective driver for a fixed booking on a given date.
+ * Falls back to the original fixed booking driver if no active replacement covers targetDate.
+ */
+const resolveEffectiveDriver = (companyReserve, targetDate = getTodayDateOnly()) => {
+  const plain =
+    companyReserve && typeof companyReserve.toJSON === "function"
+      ? companyReserve.toJSON()
+      : { ...companyReserve };
+
+  const replaceDrivers = Array.isArray(plain.replaceDrivers) ? plain.replaceDrivers : [];
+  const activeReplacement =
+    replaceDrivers.find((rd) => {
+      if (Number(rd.status) !== 1) return false;
+      const startsOk = !rd.start_date || rd.start_date <= targetDate;
+      const endsOk = !rd.end_date || rd.end_date >= targetDate;
+      return startsOk && endsOk;
+    }) || null;
+
+  return {
+    original_driver: plain.driver || null,
+    effective_driver: activeReplacement && activeReplacement.driver ? activeReplacement.driver : plain.driver || null,
+    is_driver_replaced: Boolean(activeReplacement),
+    active_replace_driver: activeReplacement,
+  };
+};
+
+/**
+ * Fetch driver IDs currently booked in On-Demand Bookings, Fixed Bookings, and active Replacement Drivers.
  */
 const getBookedDriverIds = async ({
   excludeBookingId = null,
   excludeAssignTransportId = null,
   excludeDriverAssignId = null,
   excludeReserveId = null,
+  excludeReplaceDriverId = null,
+  startDate = null,
+  endDate = null,
   transaction = null,
 } = {}) => {
   const demandWhere = {
@@ -166,7 +222,16 @@ const getBookedDriverIds = async ({
     fixedWhere.id = { [Op.ne]: Number(excludeReserveId) };
   }
 
-  const [demandRows, fixedRows] = await Promise.all([
+  const replaceDriverWhere = {
+    driver_id: { [Op.gt]: 0 },
+    status: 1,
+    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
+  };
+  if (excludeReplaceDriverId) {
+    replaceDriverWhere.id = { [Op.ne]: Number(excludeReplaceDriverId) };
+  }
+
+  const [demandRows, fixedRows, replaceDriverRows] = await Promise.all([
     DriverAssign.findAll({
       attributes: ["driver_id"],
       where: demandWhere,
@@ -188,6 +253,12 @@ const getBookedDriverIds = async ({
       raw: true,
       transaction,
     }),
+    ReplaceDriver.findAll({
+      attributes: ["driver_id", "id"],
+      where: replaceDriverWhere,
+      raw: true,
+      transaction,
+    }),
   ]);
 
   const demandDriverIds = [
@@ -196,11 +267,17 @@ const getBookedDriverIds = async ({
   const fixedDriverIds = [
     ...new Set(fixedRows.map((r) => Number(r.driver_id)).filter((id) => id > 0)),
   ];
-  const allBookedDriverIds = [...new Set([...demandDriverIds, ...fixedDriverIds])];
+  const replaceDriverIds = [
+    ...new Set(replaceDriverRows.map((r) => Number(r.driver_id)).filter((id) => id > 0)),
+  ];
+  const allBookedDriverIds = [
+    ...new Set([...demandDriverIds, ...fixedDriverIds, ...replaceDriverIds]),
+  ];
 
   return {
     demandDriverIds,
     fixedDriverIds,
+    replaceDriverIds,
     allBookedDriverIds,
   };
 };
@@ -312,16 +389,19 @@ const checkVehicleConflict = async (
 };
 
 /**
- * Check if a driver is already assigned in Fixed Booking or On-Demand Booking.
+ * Check if a driver is already assigned in Fixed Booking, On-Demand Booking, or active Replacement Driver.
  * Returns null if available, or an object { conflictSource, message }.
  */
 const checkDriverConflict = async (
   driverId,
   {
-    targetMode = "demand", // "demand" | "fixed"
+    targetMode = "demand", // "demand" | "fixed" | "replace"
     excludeAssignTransportId = null,
     excludeDriverAssignId = null,
     excludeReserveId = null,
+    excludeReplaceDriverId = null,
+    startDate = null,
+    endDate = null,
     transaction = null,
   } = {}
 ) => {
@@ -339,12 +419,15 @@ const checkDriverConflict = async (
   });
 
   if (fixedBooking) {
+    let message = "This driver is already assigned to another active fixed booking";
+    if (targetMode === "demand") {
+      message = "This driver is already assigned to a fixed booking and cannot be used for on-demand booking";
+    } else if (targetMode === "replace") {
+      message = "This driver is already assigned to an active fixed booking and cannot be used as a replacement driver";
+    }
     return {
       conflictSource: "fixed",
-      message:
-        targetMode === "demand"
-          ? "This driver is already assigned to a fixed booking and cannot be used for on-demand booking"
-          : "This driver is already assigned to another active fixed booking",
+      message,
     };
   }
 
@@ -371,12 +454,44 @@ const checkDriverConflict = async (
   });
 
   if (demandBooking) {
+    let message = "This driver is already assigned to another on-demand booking";
+    if (targetMode === "fixed") {
+      message = "This driver is already assigned to an on-demand booking and cannot be used for fixed booking";
+    } else if (targetMode === "replace") {
+      message = "This driver is already assigned to an active on-demand booking and cannot be used as a replacement driver";
+    }
     return {
       conflictSource: "demand",
-      message:
-        targetMode === "fixed"
-          ? "This driver is already assigned to an on-demand booking and cannot be used for fixed booking"
-          : "This driver is already assigned to another on-demand booking",
+      message,
+    };
+  }
+
+  const replaceWhere = {
+    driver_id: numericId,
+    status: 1,
+    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
+  };
+  if (excludeReplaceDriverId) {
+    replaceWhere.id = { [Op.ne]: Number(excludeReplaceDriverId) };
+  }
+
+  const activeReplacement = await ReplaceDriver.findOne({
+    where: replaceWhere,
+    transaction,
+  });
+
+  if (activeReplacement) {
+    let message = "This driver is currently assigned as an active replacement driver";
+    if (targetMode === "replace") {
+      message = "This driver is already assigned as a replacement driver during the selected date range";
+    } else if (targetMode === "fixed") {
+      message = "This driver is currently assigned as a replacement driver and cannot be used for fixed booking";
+    } else if (targetMode === "demand") {
+      message = "This driver is currently assigned as a replacement driver and cannot be used for on-demand booking";
+    }
+    return {
+      conflictSource: "replace",
+      message,
     };
   }
 
@@ -386,6 +501,8 @@ const checkDriverConflict = async (
 module.exports = {
   getTodayDateOnly,
   buildReplaceCarOverlapWhere,
+  deactivateExpiredReplaceDrivers,
+  resolveEffectiveDriver,
   getBookedVehicleIds,
   getBookedDriverIds,
   checkVehicleConflict,

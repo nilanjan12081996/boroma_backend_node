@@ -1,12 +1,15 @@
 const { Op } = require("sequelize");
 const CompanyReserveCars = require("../../models/company_reserve_cars.model");
 const ReplaceCar = require("../../models/replace_car.model");
+const ReplaceDriver = require("../../models/replace_driver.model");
 const Company = require("../../models/company.model");
 const VehicleInfo = require("../../models/vehicle_info.model");
 const Category = require("../../models/category.model");
 const Driver = require("../../models/driver.model");
 require("../../models/category_vehical_map.model");
 const {
+  deactivateExpiredReplaceDrivers,
+  resolveEffectiveDriver,
   getBookedVehicleIds,
   getBookedDriverIds,
   checkVehicleConflict,
@@ -60,7 +63,31 @@ const includeRelations = [
       },
     ],
   },
+  {
+    model: ReplaceDriver,
+    as: "replaceDrivers",
+    required: false,
+    include: [
+      {
+        model: Driver,
+        as: "driver",
+        attributes: ["id", "driver_name", "driver_phone", "driver_email", "profile_img", "status"],
+        required: false,
+      },
+    ],
+  },
 ];
+
+const formatReserveWithEffectiveDriver = (record) => {
+  const plain = record && typeof record.toJSON === "function" ? record.toJSON() : { ...record };
+  const resolution = resolveEffectiveDriver(plain);
+  return {
+    ...plain,
+    effective_driver: resolution.effective_driver,
+    is_driver_replaced: resolution.is_driver_replaced,
+    active_replace_driver: resolution.active_replace_driver,
+  };
+};
 
 const parsePositiveInt = (value) => {
   const num = Number(value);
@@ -199,6 +226,7 @@ exports.getAvailableTransports = async (req, res) => {
 // 0b. Get Available Drivers for Fixed Booking (excludes drivers booked in Fixed or On-Demand Bookings)
 exports.getAvailableDrivers = async (req, res) => {
   try {
+    await deactivateExpiredReplaceDrivers();
     const { exclude_id, search } = req.query;
     const excludeReserveId = exclude_id ? parsePositiveInt(exclude_id) : null;
 
@@ -380,6 +408,7 @@ exports.createCompanyReserveCar = async (req, res) => {
 // 2. Get all company reserved cars (supports ?company_id=&transport_id=&driver_id=&status=&search=)
 exports.getAllCompanyReserveCars = async (req, res) => {
   try {
+    await deactivateExpiredReplaceDrivers();
     const { company_id, transport_id, driver_id, status, search } = req.query;
     const where = {};
 
@@ -446,11 +475,13 @@ exports.getAllCompanyReserveCars = async (req, res) => {
       order: [["id", "DESC"]],
     });
 
+    const formattedRecords = records.map(formatReserveWithEffectiveDriver);
+
     return res.status(200).json({
       success: true,
       message: "Fixed bookings fetched successfully",
-      total: records.length,
-      data: records,
+      total: formattedRecords.length,
+      data: formattedRecords,
     });
   } catch (error) {
     return sendServerError(
@@ -465,6 +496,7 @@ exports.getAllCompanyReserveCars = async (req, res) => {
 // 3. Get reserved cars for a specific company
 exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
   try {
+    await deactivateExpiredReplaceDrivers();
     const companyId = parsePositiveInt(req.params.company_id);
     if (!companyId) {
       return res.status(400).json({
@@ -499,11 +531,13 @@ exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
       order: [["id", "DESC"]],
     });
 
+    const formattedRecords = records.map(formatReserveWithEffectiveDriver);
+
     return res.status(200).json({
       success: true,
       message: "Company fixed bookings fetched successfully",
-      total: records.length,
-      data: records,
+      total: formattedRecords.length,
+      data: formattedRecords,
     });
   } catch (error) {
     return sendServerError(
@@ -518,6 +552,7 @@ exports.getCompanyReserveCarsByCompanyId = async (req, res) => {
 // 4. Get single company reserved car by ID
 exports.getCompanyReserveCarById = async (req, res) => {
   try {
+    await deactivateExpiredReplaceDrivers();
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({
@@ -540,7 +575,7 @@ exports.getCompanyReserveCarById = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Fixed booking fetched successfully",
-      data: record,
+      data: formatReserveWithEffectiveDriver(record),
     });
   } catch (error) {
     return sendServerError(
