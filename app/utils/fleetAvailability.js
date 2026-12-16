@@ -104,6 +104,14 @@ const deactivateExpiredCompanyReserves = async ({ transaction = null } = {}) => 
     }
   );
 
+  await ReplaceDriver.update(
+    { status: 0, updated_at: now },
+    {
+      where: { company_reserve_id: { [Op.in]: expiredIds }, status: 1 },
+      transaction,
+    }
+  );
+
   return { expiredCount: expiredIds.length, expiredIds };
 };
 
@@ -269,12 +277,13 @@ const getBookedDriverIds = async ({
   excludeReplaceDriverId = null,
   startDate = null,
   endDate = null,
-  startDate = null,
-  endDate = null,
   includeUpcomingFixed = false,
   transaction = null,
 } = {}) => {
-  await deactivateExpiredCompanyReserves({ transaction });
+  await Promise.all([
+    deactivateExpiredCompanyReserves({ transaction }),
+    deactivateExpiredReplaceDrivers({ transaction }),
+  ]);
 
   const demandWhere = {
     driver_id: { [Op.gt]: 0 },
