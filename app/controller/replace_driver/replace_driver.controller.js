@@ -1,4 +1,5 @@
 const { Op } = require("sequelize");
+const { sequelize } = require("../../config/db");
 const ReplaceDriver = require("../../models/replace_driver.model");
 const CompanyReserveCars = require("../../models/company_reserve_cars.model");
 const Company = require("../../models/company.model");
@@ -6,11 +7,12 @@ const VehicleInfo = require("../../models/vehicle_info.model");
 const Driver = require("../../models/driver.model");
 const {
   getTodayDateOnly,
-  buildReplaceCarOverlapWhere,
+  deactivateExpiredCompanyReserves,
   deactivateExpiredReplaceDrivers,
   resolveEffectiveDriver,
   getBookedDriverIds,
   checkDriverConflict,
+  supersedeOverlappingReplacements,
 } = require("../../utils/fleetAvailability");
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,7 +30,7 @@ const includeRelations = [
       {
         model: VehicleInfo,
         as: "vehicle",
-        attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+        attributes: ["id", "vehicle_no", "no_of_seat", "insourcing", "status"],
       },
       {
         model: Driver,
@@ -106,11 +108,20 @@ const validateReplacementActivation = async ({
   startDate,
   endDate,
   excludeReplaceDriverId = null,
+  transaction = null,
 }) => {
-  if (Number(companyReserve.status) !== 1) {
+  await Promise.all([
+    deactivateExpiredCompanyReserves({ transaction }),
+    deactivateExpiredReplaceDrivers({ transaction }),
+  ]);
+
+  if (
+    Number(companyReserve.status) !== 1 ||
+    (companyReserve.end_date && companyReserve.end_date < getTodayDateOnly())
+  ) {
     return {
       statusCode: 400,
-      message: "Cannot assign a replacement driver to an inactive fixed booking",
+      message: "Cannot assign a replacement driver to an inactive or expired fixed booking",
     };
   }
 
@@ -141,32 +152,12 @@ const validateReplacementActivation = async ({
     excludeReplaceDriverId,
     startDate,
     endDate,
+    transaction,
   });
   if (driverConflict) {
     return {
       statusCode: 409,
       message: driverConflict.message,
-    };
-  }
-
-  const reserveOverlapWhere = {
-    company_reserve_id: companyReserve.id,
-    status: 1,
-    [Op.and]: buildReplaceCarOverlapWhere({ startDate, endDate }),
-  };
-  if (excludeReplaceDriverId) {
-    reserveOverlapWhere.id = { [Op.ne]: Number(excludeReplaceDriverId) };
-  }
-
-  const overlappingReserveReplacement = await ReplaceDriver.findOne({
-    where: reserveOverlapWhere,
-  });
-
-  if (overlappingReserveReplacement) {
-    return {
-      statusCode: 409,
-      message:
-        "This fixed booking already has an active replacement driver overlapping the selected date range",
     };
   }
 
@@ -340,31 +331,44 @@ exports.createReplaceDriver = async (req, res) => {
       });
     }
 
-    if (statusResult.value === 1) {
-      const validationFailure = await validateReplacementActivation({
-        companyReserve,
-        driver,
-        driverId,
-        startDate,
-        endDate,
-      });
-      if (validationFailure) {
-        return res.status(validationFailure.statusCode).json({
-          success: false,
-          message: validationFailure.message,
+    const created = await sequelize.transaction(async (t) => {
+      if (statusResult.value === 1) {
+        const validationFailure = await validateReplacementActivation({
+          companyReserve,
+          driver,
+          driverId,
+          startDate,
+          endDate,
+          transaction: t,
+        });
+        if (validationFailure) {
+          const err = new Error(validationFailure.message);
+          err.statusCode = validationFailure.statusCode;
+          throw err;
+        }
+
+        await supersedeOverlappingReplacements({
+          model: ReplaceDriver,
+          companyReserveId,
+          startDate,
+          endDate,
+          transaction: t,
         });
       }
-    }
 
-    const now = new Date();
-    const created = await ReplaceDriver.create({
-      company_reserve_id: companyReserveId,
-      driver_id: driverId,
-      start_date: startDate,
-      end_date: endDate,
-      status: statusResult.value,
-      created_at: now,
-      updated_at: now,
+      const now = new Date();
+      return ReplaceDriver.create(
+        {
+          company_reserve_id: companyReserveId,
+          driver_id: driverId,
+          start_date: startDate,
+          end_date: endDate,
+          status: statusResult.value,
+          created_at: now,
+          updated_at: now,
+        },
+        { transaction: t }
+      );
     });
 
     const fullRecord = await ReplaceDriver.findByPk(created.id, {
@@ -377,6 +381,12 @@ exports.createReplaceDriver = async (req, res) => {
       data: fullRecord,
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
     return sendServerError(
       res,
       "Create ReplaceDriver Error:",
@@ -800,30 +810,44 @@ exports.updateReplaceDriver = async (req, res) => {
       });
     }
 
-    if (statusResult.value === 1) {
-      const validationFailure = await validateReplacementActivation({
-        companyReserve,
-        driver,
-        driverId: nextDriverId,
-        startDate: nextStartDate,
-        endDate: nextEndDate,
-        excludeReplaceDriverId: id,
-      });
-      if (validationFailure) {
-        return res.status(validationFailure.statusCode).json({
-          success: false,
-          message: validationFailure.message,
+    await sequelize.transaction(async (t) => {
+      if (statusResult.value === 1) {
+        const validationFailure = await validateReplacementActivation({
+          companyReserve,
+          driver,
+          driverId: nextDriverId,
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          excludeReplaceDriverId: id,
+          transaction: t,
+        });
+        if (validationFailure) {
+          const err = new Error(validationFailure.message);
+          err.statusCode = validationFailure.statusCode;
+          throw err;
+        }
+
+        await supersedeOverlappingReplacements({
+          model: ReplaceDriver,
+          companyReserveId: nextCompanyReserveId,
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          excludeId: id,
+          transaction: t,
         });
       }
-    }
 
-    await record.update({
-      company_reserve_id: nextCompanyReserveId,
-      driver_id: nextDriverId,
-      start_date: nextStartDate,
-      end_date: nextEndDate,
-      status: statusResult.value,
-      updated_at: new Date(),
+      await record.update(
+        {
+          company_reserve_id: nextCompanyReserveId,
+          driver_id: nextDriverId,
+          start_date: nextStartDate,
+          end_date: nextEndDate,
+          status: statusResult.value,
+          updated_at: new Date(),
+        },
+        { transaction: t }
+      );
     });
 
     const updatedRecord = await ReplaceDriver.findByPk(id, {
@@ -836,6 +860,12 @@ exports.updateReplaceDriver = async (req, res) => {
       data: updatedRecord,
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
     return sendServerError(
       res,
       "Update ReplaceDriver Error:",
@@ -866,45 +896,59 @@ exports.toggleReplaceDriverStatus = async (req, res) => {
 
     const newStatus = Number(record.status) === 1 ? 0 : 1;
 
-    if (newStatus === 1) {
-      const [companyReserve, driver] = await Promise.all([
-        CompanyReserveCars.findByPk(record.company_reserve_id),
-        Driver.findByPk(record.driver_id),
-      ]);
+    await sequelize.transaction(async (t) => {
+      if (newStatus === 1) {
+        const [companyReserve, driver] = await Promise.all([
+          CompanyReserveCars.findByPk(record.company_reserve_id, { transaction: t }),
+          Driver.findByPk(record.driver_id, { transaction: t }),
+        ]);
 
-      if (!companyReserve) {
-        return res.status(404).json({
-          success: false,
-          message: `Fixed booking (company_reserve_cars) with ID ${record.company_reserve_id} not found`,
+        if (!companyReserve) {
+          const err = new Error(
+            `Fixed booking (company_reserve_cars) with ID ${record.company_reserve_id} not found`
+          );
+          err.statusCode = 404;
+          throw err;
+        }
+
+        if (!driver) {
+          const err = new Error(`Driver with ID ${record.driver_id} not found`);
+          err.statusCode = 404;
+          throw err;
+        }
+
+        const validationFailure = await validateReplacementActivation({
+          companyReserve,
+          driver,
+          driverId: record.driver_id,
+          startDate: record.start_date,
+          endDate: record.end_date,
+          excludeReplaceDriverId: id,
+          transaction: t,
+        });
+        if (validationFailure) {
+          const err = new Error(validationFailure.message);
+          err.statusCode = validationFailure.statusCode;
+          throw err;
+        }
+
+        await supersedeOverlappingReplacements({
+          model: ReplaceDriver,
+          companyReserveId: record.company_reserve_id,
+          startDate: record.start_date,
+          endDate: record.end_date,
+          excludeId: id,
+          transaction: t,
         });
       }
 
-      if (!driver) {
-        return res.status(404).json({
-          success: false,
-          message: `Driver with ID ${record.driver_id} not found`,
-        });
-      }
-
-      const validationFailure = await validateReplacementActivation({
-        companyReserve,
-        driver,
-        driverId: record.driver_id,
-        startDate: record.start_date,
-        endDate: record.end_date,
-        excludeReplaceDriverId: id,
-      });
-      if (validationFailure) {
-        return res.status(validationFailure.statusCode).json({
-          success: false,
-          message: validationFailure.message,
-        });
-      }
-    }
-
-    await record.update({
-      status: newStatus,
-      updated_at: new Date(),
+      await record.update(
+        {
+          status: newStatus,
+          updated_at: new Date(),
+        },
+        { transaction: t }
+      );
     });
 
     return res.status(200).json({
@@ -917,6 +961,12 @@ exports.toggleReplaceDriverStatus = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
     return sendServerError(
       res,
       "Toggle ReplaceDriver Status Error:",

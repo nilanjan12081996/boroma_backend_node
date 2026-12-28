@@ -22,7 +22,7 @@ const assignmentInclude = [
   {
     model: VehicleInfo,
     as: "vehicle",
-    attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+    attributes: ["id", "vehicle_no", "no_of_seat", "insourcing", "status"],
   },
   {
     model: DriverAssign,
@@ -144,6 +144,7 @@ exports.getAvailableTransports = async (req, res) => {
         transport_id: v.id,
         vehicle_no: v.vehicle_no,
         no_of_seat: v.no_of_seat,
+        insourcing: v.insourcing,
         status: v.status,
         transport_type: transCat ? transCat.category_name : null,
         vehicle_type: vehicleCat ? vehicleCat.category_name : null,

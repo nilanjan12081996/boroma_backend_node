@@ -118,6 +118,7 @@ const formatVehicleDetails = (vehicle, req) => {
     id: json.id,
     vehicle_no: json.vehicle_no,
     no_of_seat: json.no_of_seat,
+    insourcing: json.insourcing,
     status: json.status,
     transport_type: transportTypeCat ? transportTypeCat.category_name : null,
     transport_type_key: getSpecificKey(transportTypeCat),
@@ -601,7 +602,7 @@ exports.getVehicleFullDetails = async (req, res) => {
 // Supports optional filters: ?search= (vehicle_no), ?category_id=, ?status=, ?vehicle_id=
 exports.getAllVehiclesFullDetails = async (req, res) => {
   try {
-    const { search, category_id, status, vehicle_id } = req.query;
+    const { search, category_id, status, vehicle_id, insourcing } = req.query;
 
     // If vehicle_id is provided in query, return single vehicle details
     if (vehicle_id) {
@@ -611,6 +612,21 @@ exports.getAllVehiclesFullDetails = async (req, res) => {
     const where = {};
     if (status !== undefined) {
       where.status = Number(status);
+    }
+    if (insourcing !== undefined && insourcing !== "" && insourcing !== "all") {
+      const val =
+        insourcing === "1" || insourcing === "true"
+          ? 1
+          : insourcing === "0" || insourcing === "false"
+          ? 0
+          : null;
+      if (val === null) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid insourcing filter. Expected 1 (insourcing) or 0 (outsourcing)",
+        });
+      }
+      where.insourcing = val;
     }
     if (search) {
       where.vehicle_no = { [Op.like]: `%${search.trim()}%` };

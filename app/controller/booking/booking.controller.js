@@ -62,7 +62,7 @@ const getBookingIncludes = (guestWhere) => [
           {
             model: VehicleInfo,
             as: "vehicle",
-            attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+            attributes: ["id", "vehicle_no", "no_of_seat", "insourcing", "status"],
           },
         ],
       },

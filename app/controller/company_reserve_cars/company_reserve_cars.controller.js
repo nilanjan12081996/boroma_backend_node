@@ -30,7 +30,7 @@ const includeRelations = [
   {
     model: VehicleInfo,
     as: "vehicle",
-    attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+    attributes: ["id", "vehicle_no", "no_of_seat", "insourcing", "status"],
     include: [
       {
         model: Category,
@@ -54,7 +54,7 @@ const includeRelations = [
       {
         model: VehicleInfo,
         as: "vehicle",
-        attributes: ["id", "vehicle_no", "no_of_seat", "status"],
+        attributes: ["id", "vehicle_no", "no_of_seat", "insourcing", "status"],
         include: [
           {
             model: Category,
@@ -238,7 +238,7 @@ exports.getAvailableTransports = async (req, res) => {
       includeUpcomingFixed: !startDate && !endDate,
     });
 
-    const vehicleWhere = { status: 1 };
+    const vehicleWhere = { status: 1, insourcing: 1 };
     if (allBookedVehicleIds.length > 0) {
       vehicleWhere.id = { [Op.notIn]: allBookedVehicleIds };
     }
@@ -279,6 +279,7 @@ exports.getAvailableTransports = async (req, res) => {
         transport_id: v.id,
         vehicle_no: v.vehicle_no,
         no_of_seat: v.no_of_seat,
+        insourcing: v.insourcing,
         status: v.status,
         transport_type: transCat ? transCat.category_name : null,
         vehicle_type: vehicleCat ? vehicleCat.category_name : null,
@@ -474,6 +475,14 @@ exports.createCompanyReserveCar = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: `Vehicle with ID ${transportId} not found`,
+      });
+    }
+
+    if (Number(vehicle.insourcing) !== 1) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Outsourcing vehicles cannot be used for fixed bookings. Only insourcing vehicles are allowed.",
       });
     }
 
@@ -829,6 +838,13 @@ exports.updateCompanyReserveCar = async (req, res) => {
           message: `Vehicle with ID ${parsedTransportId} not found`,
         });
       }
+      if (Number(vehicle.insourcing) !== 1) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Outsourcing vehicles cannot be used for fixed bookings. Only insourcing vehicles are allowed.",
+        });
+      }
       nextTransportId = parsedTransportId;
     }
 
@@ -911,6 +927,21 @@ exports.updateCompanyReserveCar = async (req, res) => {
     }
 
     if (statusResult.value === 1) {
+      const assignedVehicle = await VehicleInfo.findByPk(nextTransportId);
+      if (!assignedVehicle) {
+        return res.status(404).json({
+          success: false,
+          message: `Vehicle with ID ${nextTransportId} not found`,
+        });
+      }
+      if (Number(assignedVehicle.insourcing) !== 1) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Outsourcing vehicles cannot be used for fixed bookings. Only insourcing vehicles are allowed.",
+        });
+      }
+
       const vehicleConflict = await checkVehicleConflict(nextTransportId, {
         targetMode: "fixed",
         excludeReserveId: id,
@@ -995,6 +1026,21 @@ exports.toggleCompanyReserveCarStatus = async (req, res) => {
     const newStatus = Number(record.status) === 1 ? 0 : 1;
 
     if (newStatus === 1) {
+      const vehicle = await VehicleInfo.findByPk(record.transport_id);
+      if (!vehicle) {
+        return res.status(404).json({
+          success: false,
+          message: `Vehicle with ID ${record.transport_id} not found`,
+        });
+      }
+      if (Number(vehicle.insourcing) !== 1) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Outsourcing vehicles cannot be used for fixed bookings. Only insourcing vehicles are allowed.",
+        });
+      }
+
       if (record.end_date && record.end_date < getTodayDateOnly()) {
         return res.status(400).json({
           success: false,

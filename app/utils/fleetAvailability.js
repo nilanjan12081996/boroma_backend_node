@@ -249,7 +249,9 @@ const resolveEffectiveDriver = (companyReserve, targetDate = getTodayDateOnly())
       ? companyReserve.toJSON()
       : { ...companyReserve };
 
-  const replaceDrivers = Array.isArray(plain.replaceDrivers) ? plain.replaceDrivers : [];
+  const replaceDrivers = Array.isArray(plain.replaceDrivers)
+    ? [...plain.replaceDrivers].sort((a, b) => Number(b.id) - Number(a.id))
+    : [];
   const activeReplacement =
     replaceDrivers.find((rd) => {
       if (Number(rd.status) !== 1) return false;
@@ -604,6 +606,45 @@ const checkDriverConflict = async (
   return null;
 };
 
+/**
+ * Deactivate any active replacement records for the same fixed booking whose date range overlaps
+ * with the newly created/activated replacement, so a newer replacement supersedes the previous one.
+ */
+const supersedeOverlappingReplacements = async ({
+  model,
+  companyReserveId,
+  startDate = null,
+  endDate = null,
+  excludeId = null,
+  transaction = null,
+}) => {
+  const where = {
+    company_reserve_id: Number(companyReserveId),
+    status: 1,
+    [Op.and]: buildDateRangeOverlapWhere({
+      startDate,
+      endDate,
+      includeUpcoming: !startDate && !endDate,
+    }),
+  };
+  if (excludeId) {
+    where.id = { [Op.ne]: Number(excludeId) };
+  }
+
+  const [supersededCount] = await model.update(
+    {
+      status: 0,
+      updated_at: new Date(),
+    },
+    {
+      where,
+      transaction,
+    }
+  );
+
+  return supersededCount;
+};
+
 module.exports = {
   getTodayDateOnly,
   buildDateRangeOverlapWhere,
@@ -611,6 +652,7 @@ module.exports = {
   deactivateExpiredReplaceDrivers,
   resolveEffectiveDriver,
   deactivateExpiredCompanyReserves,
+  supersedeOverlappingReplacements,
   getBookedVehicleIds,
   getBookedDriverIds,
   checkVehicleConflict,

@@ -10,7 +10,27 @@ const VehicleInsurance = require("../../models/vehicle_insurance.model");
 const VehiclePollution = require("../../models/vehicle_pollution.model");
 const VehiclePermit = require("../../models/vehicle_permit.model");
 const VehicleTax = require("../../models/vehicle_tax.model");
+const CompanyReserveCars = require("../../models/company_reserve_cars.model");
+const ReplaceCar = require("../../models/replace_car.model");
 const mappingController = require("../category_vehical_map/category_vehical_map.controller");
+const {
+  buildDateRangeOverlapWhere,
+  deactivateExpiredCompanyReserves,
+} = require("../../utils/fleetAvailability");
+
+// Helper to normalize insourcing flag (1 = insourcing, 0 = outsourcing)
+const parseInsourcingValue = (value, defaultValue = 1) => {
+  if (value === undefined) {
+    return { provided: false, value: defaultValue };
+  }
+  if (value === 1 || value === "1" || value === true || value === "true") {
+    return { provided: true, value: 1 };
+  }
+  if (value === 0 || value === "0" || value === false || value === "false") {
+    return { provided: true, value: 0 };
+  }
+  return { provided: true, error: true };
+};
 
 // Helper to collect and resolve all Category IDs for a vehicle
 const resolveCategoryIds = async (body) => {
@@ -81,12 +101,20 @@ const resolveCategoryIds = async (body) => {
 // Create vehicle info
 exports.createVehicleInfo = async (req, res) => {
   try {
-    const { vehicle_no, no_of_seat, status } = req.body;
+    const { vehicle_no, no_of_seat, status, insourcing } = req.body;
 
     if (!vehicle_no) {
       return res.status(400).json({
         success: false,
         message: "Vehicle number is required",
+      });
+    }
+
+    const insourcingResult = parseInsourcingValue(insourcing, 1);
+    if (insourcingResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid insourcing value. Expected 1 (insourcing) or 0 (outsourcing)",
       });
     }
 
@@ -105,6 +133,7 @@ exports.createVehicleInfo = async (req, res) => {
     const vehicleData = await VehicleInfo.create({
       vehicle_no,
       no_of_seat: no_of_seat !== undefined ? no_of_seat : null,
+      insourcing: insourcingResult.value,
       status: status !== undefined ? status : 1,
     });
 
@@ -150,7 +179,7 @@ exports.getVehicleInfoById = async (req, res) => {
 exports.updateVehicleInfo = async (req, res) => {
   try {
     const { id } = req.params;
-    const { vehicle_no, no_of_seat, status } = req.body;
+    const { vehicle_no, no_of_seat, status, insourcing } = req.body;
 
     const vehicle = await VehicleInfo.findByPk(id);
 
@@ -158,6 +187,14 @@ exports.updateVehicleInfo = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "Vehicle not found",
+      });
+    }
+
+    const insourcingResult = parseInsourcingValue(insourcing, vehicle.insourcing);
+    if (insourcingResult.error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid insourcing value. Expected 1 (insourcing) or 0 (outsourcing)",
       });
     }
 
@@ -175,9 +212,47 @@ exports.updateVehicleInfo = async (req, res) => {
       }
     }
 
+    // Prevent switching to outsourcing while assigned to an active/upcoming fixed booking or replacement car
+    if (Number(vehicle.insourcing) === 1 && insourcingResult.value === 0) {
+      await deactivateExpiredCompanyReserves();
+      const activeOverlap = buildDateRangeOverlapWhere({ includeUpcoming: true });
+      const [activeReserve, activeReplace] = await Promise.all([
+        CompanyReserveCars.findOne({
+          where: {
+            transport_id: vehicle.id,
+            status: 1,
+            [Op.and]: activeOverlap,
+          },
+        }),
+        ReplaceCar.findOne({
+          where: {
+            transport_id: vehicle.id,
+            status: 1,
+            [Op.and]: activeOverlap,
+          },
+        }),
+      ]);
+
+      if (activeReserve) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Cannot change this vehicle to outsourcing while it is assigned to an active or upcoming fixed booking",
+        });
+      }
+      if (activeReplace) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Cannot change this vehicle to outsourcing while it is assigned as an active or upcoming replacement car",
+        });
+      }
+    }
+
     await vehicle.update({
       vehicle_no: vehicle_no !== undefined ? vehicle_no : vehicle.vehicle_no,
       no_of_seat: no_of_seat !== undefined ? no_of_seat : vehicle.no_of_seat,
+      insourcing: insourcingResult.value,
       status: status !== undefined ? status : vehicle.status,
     });
 
@@ -425,12 +500,22 @@ const formatRequiredDocsText = (docLabels) => {
 // Get complete vehicle documents compliance listing (RC, Fitness, Insurance, PUC, Permit, Road Tax)
 exports.getVehiclesDocumentsSummary = async (req, res) => {
   try {
-    const { search, status, filter, doc_type } = req.query;
+    const { search, status, filter, doc_type, insourcing } = req.query;
     const baseUrl = `${req.protocol}://${req.get("host")}`;
 
     const where = {};
     if (status !== undefined && status !== "" && status !== "all") {
       where.status = Number(status);
+    }
+    if (insourcing !== undefined && insourcing !== "" && insourcing !== "all") {
+      const insourcingResult = parseInsourcingValue(insourcing);
+      if (insourcingResult.error) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid insourcing filter. Expected 1 (insourcing) or 0 (outsourcing)",
+        });
+      }
+      where.insourcing = insourcingResult.value;
     }
     if (search && search.trim()) {
       where.vehicle_no = { [Op.like]: `%${search.trim()}%` };
@@ -522,6 +607,7 @@ exports.getVehiclesDocumentsSummary = async (req, res) => {
         id: json.id,
         vehicle_no: json.vehicle_no,
         no_of_seat: json.no_of_seat,
+        insourcing: json.insourcing,
         status: json.status,
         categories: json.categories || [],
         images: json.images || [],

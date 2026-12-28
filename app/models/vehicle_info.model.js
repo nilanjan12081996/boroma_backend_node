@@ -19,6 +19,11 @@ const VehicleInfo = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: true,
     },
+    insourcing: {
+      type: DataTypes.TINYINT,
+      allowNull: false,
+      defaultValue: 1, // 1 = insourcing, 0 = outsourcing
+    },
     status: {
       type: DataTypes.TINYINT,
       defaultValue: 1,
