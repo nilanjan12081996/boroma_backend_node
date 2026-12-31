@@ -1,5 +1,6 @@
 const { DataTypes } = require("sequelize");
 const { sequelize } = require("../config/db");
+const CompanyReserveCars = require("./company_reserve_cars.model");
 
 // Define the CompanyBookingRates model
 const CompanyBookingRates = sequelize.define(
@@ -14,6 +15,10 @@ const CompanyBookingRates = sequelize.define(
     booking_id: {
       type: DataTypes.BIGINT,
       allowNull: false,
+      references: {
+        model: CompanyReserveCars,
+        key: "id",
+      },
     },
     total_json: {
       type: DataTypes.JSON,
@@ -37,5 +42,15 @@ const CompanyBookingRates = sequelize.define(
     timestamps: false,
   }
 );
+
+// Associations (booking_id links to fixed booking / company_reserve_cars)
+CompanyBookingRates.belongsTo(CompanyReserveCars, {
+  foreignKey: "booking_id",
+  as: "companyReserve",
+});
+CompanyReserveCars.hasMany(CompanyBookingRates, {
+  foreignKey: "booking_id",
+  as: "bookingRates",
+});
 
 module.exports = CompanyBookingRates;

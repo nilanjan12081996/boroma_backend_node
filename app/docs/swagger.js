@@ -16,6 +16,7 @@ const swaggerDocument = {
   "servers": [
     {
       "url": "http://localhost:5000",
+      
       "description": "Local Development Server"
     },
     {
@@ -107,6 +108,14 @@ const swaggerDocument = {
     {
       "name": "Replace Car",
       "description": "Temporarily assign replacement vehicles for fixed company reserved cars (Create, Read, Update, Delete, Toggle Status)"
+    },
+    {
+      "name": "Company Booking Rates",
+      "description": "Rate configurations linked to fixed bookings / company reserved cars (Create, Read, Update, Delete, Toggle Status)"
+    },
+    {
+      "name": "Company Booking Month Rates",
+      "description": "Monthly rate breakdowns linked to fixed bookings / company reserved cars (Create, Read, Update, Delete, Toggle Status)"
     }
   ],
   "components": {
@@ -2043,6 +2052,179 @@ const swaggerDocument = {
           },
           "status": {
             "type": "integer",
+            "example": 1
+          }
+        }
+      },
+      "CompanyBookingRate": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "booking_id": {
+            "type": "integer",
+            "example": 10,
+            "description": "Fixed booking ID (company_reserve_cars.id)"
+          },
+          "total_json": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "example": { "monthly_rent": 45000, "extra_km_rate": 14, "extra_hr_rate": 150 }
+          },
+          "status": {
+            "type": "integer",
+            "example": 1,
+            "description": "1 = Active, 0 = Inactive"
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "companyReserve": { "$ref": "#/components/schemas/CompanyReserveCar" }
+        }
+      },
+      "CreateCompanyBookingRatePayload": {
+        "type": "object",
+        "required": ["booking_id"],
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "example": 10,
+            "description": "Fixed booking ID (company_reserve_cars.id)"
+          },
+          "total_json": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "example": { "monthly_rent": 45000, "extra_km_rate": 14, "extra_hr_rate": 150 }
+          },
+          "status": {
+            "type": "integer",
+            "enum": [0, 1],
+            "example": 1,
+            "description": "1 = Active, 0 = Inactive (default 1)"
+          }
+        }
+      },
+      "UpdateCompanyBookingRatePayload": {
+        "type": "object",
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "example": 10,
+            "description": "Fixed booking ID (company_reserve_cars.id)"
+          },
+          "total_json": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "example": { "monthly_rent": 48000, "extra_km_rate": 15 }
+          },
+          "status": {
+            "type": "integer",
+            "enum": [0, 1],
+            "example": 1
+          }
+        }
+      },
+      "CompanyBookingMonthRate": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "booking_id": {
+            "type": "integer",
+            "example": 10,
+            "description": "Fixed booking ID (company_reserve_cars.id)"
+          },
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "example": 12
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100,
+            "example": 2026
+          },
+          "total_json": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "example": { "total_amount": 52000, "extra_km": 120, "extra_hours": 10 }
+          },
+          "status": {
+            "type": "integer",
+            "example": 1,
+            "description": "1 = Active, 0 = Inactive"
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "companyReserve": { "$ref": "#/components/schemas/CompanyReserveCar" }
+        }
+      },
+      "CreateCompanyBookingMonthRatePayload": {
+        "type": "object",
+        "required": ["booking_id", "month", "year"],
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "example": 10,
+            "description": "Fixed booking ID (company_reserve_cars.id)"
+          },
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "example": 12
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100,
+            "example": 2026
+          },
+          "total_json": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "example": { "total_amount": 52000, "extra_km": 120, "extra_hours": 10 }
+          },
+          "status": {
+            "type": "integer",
+            "enum": [0, 1],
+            "example": 1,
+            "description": "1 = Active, 0 = Inactive (default 1)"
+          }
+        }
+      },
+      "UpdateCompanyBookingMonthRatePayload": {
+        "type": "object",
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "example": 10
+          },
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "example": 12
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100,
+            "example": 2026
+          },
+          "total_json": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "example": { "total_amount": 54500, "extra_hours": 12 }
+          },
+          "status": {
+            "type": "integer",
+            "enum": [0, 1],
             "example": 1
           }
         }
@@ -17362,6 +17544,540 @@ const swaggerDocument = {
                 "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/create": {
+      "post": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Create a fixed booking rate",
+        "description": "Create a rate configuration linked to a fixed booking (company_reserve_cars.id).",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateCompanyBookingRatePayload" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Company booking rate created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string", "example": "Company booking rate created successfully" },
+                    "data": { "$ref": "#/components/schemas/CompanyBookingRate" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "404": {
+            "description": "Fixed booking not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "409": {
+            "description": "Active booking rate already exists for this fixed booking",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/getAll": {
+      "get": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Get all fixed booking rates",
+        "description": "Fetch all company booking rates with optional filters for booking_id, company_id, and status.",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "booking_id", "in": "query", "schema": { "type": "integer" }, "description": "Filter by fixed booking ID (company_reserve_cars.id)" },
+          { "name": "company_id", "in": "query", "schema": { "type": "integer" }, "description": "Filter by company ID" },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] }, "description": "Filter by status (1 = active, 0 = inactive)" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking rates fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string", "example": "Company booking rates fetched successfully" },
+                    "total": { "type": "integer", "example": 1 },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/CompanyBookingRate" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/booking/{booking_id}": {
+      "get": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Get rates by fixed booking ID",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "booking_id", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Fixed booking ID (company_reserve_cars.id)" },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fixed booking rates fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/CompanyBookingRate" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fixed booking not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/company/{company_id}": {
+      "get": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Get fixed booking rates by company ID",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "company_id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking rates fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/CompanyBookingRate" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Company not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/get/{id}": {
+      "get": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Get fixed booking rate by ID",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking rate fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/CompanyBookingRate" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Company booking rate not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/update/{id}": {
+      "put": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Update fixed booking rate",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateCompanyBookingRatePayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Company booking rate updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/CompanyBookingRate" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "404": {
+            "description": "Rate or fixed booking not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "409": {
+            "description": "Active booking rate already exists for this fixed booking",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/toggle-status/{id}": {
+      "patch": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Toggle fixed booking rate status",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking rate status updated successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" } } }
+          },
+          "404": {
+            "description": "Company booking rate not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "409": {
+            "description": "Another active booking rate already exists for this fixed booking",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-rates/delete/{id}": {
+      "delete": {
+        "tags": ["Company Booking Rates"],
+        "summary": "Delete fixed booking rate",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking rate deleted successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" } } }
+          },
+          "404": {
+            "description": "Company booking rate not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/create": {
+      "post": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Create a fixed booking monthly rate",
+        "description": "Create a monthly rate breakdown linked to a fixed booking (company_reserve_cars.id).",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateCompanyBookingMonthRatePayload" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Company booking monthly rate created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string", "example": "Company booking monthly rate created successfully" },
+                    "data": { "$ref": "#/components/schemas/CompanyBookingMonthRate" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "404": {
+            "description": "Fixed booking not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "409": {
+            "description": "Active monthly rate already exists for this fixed booking, month, and year",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/getAll": {
+      "get": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Get all fixed booking monthly rates",
+        "description": "Fetch all company booking monthly rates with optional filters for booking_id, company_id, month, year, and status.",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "booking_id", "in": "query", "schema": { "type": "integer" }, "description": "Filter by fixed booking ID (company_reserve_cars.id)" },
+          { "name": "company_id", "in": "query", "schema": { "type": "integer" }, "description": "Filter by company ID" },
+          { "name": "month", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 12 }, "description": "Filter by month (1-12)" },
+          { "name": "year", "in": "query", "schema": { "type": "integer" }, "description": "Filter by year (e.g. 2026)" },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] }, "description": "Filter by status (1 = active, 0 = inactive)" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking monthly rates fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string", "example": "Company booking monthly rates fetched successfully" },
+                    "total": { "type": "integer", "example": 1 },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/CompanyBookingMonthRate" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/booking/{booking_id}": {
+      "get": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Get monthly rates by fixed booking ID",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "booking_id", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Fixed booking ID (company_reserve_cars.id)" },
+          { "name": "month", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 12 } },
+          { "name": "year", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fixed booking monthly rates fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/CompanyBookingMonthRate" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fixed booking not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/company/{company_id}": {
+      "get": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Get fixed booking monthly rates by company ID",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "company_id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "month", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 12 } },
+          { "name": "year", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking monthly rates fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "total": { "type": "integer" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/CompanyBookingMonthRate" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Company not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/get/{id}": {
+      "get": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Get fixed booking monthly rate by ID",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking monthly rate fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/CompanyBookingMonthRate" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Company booking monthly rate not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/update/{id}": {
+      "put": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Update fixed booking monthly rate",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateCompanyBookingMonthRatePayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Company booking monthly rate updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/CompanyBookingMonthRate" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "404": {
+            "description": "Monthly rate or fixed booking not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "409": {
+            "description": "Active monthly rate already exists for this fixed booking, month, and year",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/toggle-status/{id}": {
+      "patch": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Toggle fixed booking monthly rate status",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking monthly rate status updated successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" } } }
+          },
+          "404": {
+            "description": "Company booking monthly rate not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          },
+          "409": {
+            "description": "Another active monthly rate already exists for this fixed booking, month, and year",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/company-booking-month-rates/delete/{id}": {
+      "delete": {
+        "tags": ["Company Booking Month Rates"],
+        "summary": "Delete fixed booking monthly rate",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company booking monthly rate deleted successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardSuccessResponse" } } }
+          },
+          "404": {
+            "description": "Company booking monthly rate not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandardErrorResponse" } } }
           }
         }
       }

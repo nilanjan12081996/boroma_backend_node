@@ -14,10 +14,6 @@ const expireEndedCompanyReserves = async () => {
     console.log(
       `[CronJob] Deactivated ${expiredCount} expired company_reserve_cars booking(s) (end_date < ${today}): [${expiredIds.join(", ")}]`
     );
-  } else {
-    console.log(
-      `[CronJob] No expired company_reserve_cars bookings found (date: ${today}).`
-    );
   }
 
   return { expiredCount, expiredIds };
